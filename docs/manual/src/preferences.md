@@ -157,6 +157,16 @@ In `settings.json` these are kept as `language_overrides`, for example
 - **Open files in the running Ettin Edit window**: one window for everything.
   Also **Settings > Single Window**.
 
+**Windows Explorer** (Windows only)
+
+- **Add "Edit with Ettin Edit" to the right-click menu of files**.
+- **Add "Open with Ettin Edit" to the right-click menu of folders**: opens the
+  folder as the workspace.
+
+These change Windows' own settings, not Ettin Edit's, so **Undo Changes** and
+**Reset Section** leave them as they are. See [The Explorer right-click
+menu](folders.md#the-explorer-right-click-menu).
+
 **Files**
 
 - **Reload files changed on disk automatically when they have no unsaved

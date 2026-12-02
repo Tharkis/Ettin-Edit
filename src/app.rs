@@ -570,6 +570,14 @@ impl EttinApp {
     }
 
     fn open_path(&mut self, path: &Path, record_recent: bool) {
+        // A folder (from the command line, Explorer's "Open with Ettin Edit"
+        // or dropped on the window) becomes the workspace. Not canonicalized:
+        // on Windows that gives a \\?\ path, which the folder panel would show.
+        if path.is_dir() {
+            let dir = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            self.open_workspace(dir);
+            return;
+        }
         let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         if let Some(i) = self
             .docs
@@ -624,6 +632,13 @@ impl EttinApp {
                 error = e.to_string()
             )),
         }
+    }
+
+    /// Shows `dir` in the folder panel as the workspace.
+    fn open_workspace(&mut self, dir: PathBuf) {
+        self.folders.set_root(&dir);
+        self.settings.workspace = Some(dir);
+        self.settings.folder_panel = true;
     }
 
     fn open_dialog(&mut self) {
@@ -1789,9 +1804,7 @@ impl EttinApp {
                     dialog = dialog.set_directory(dir);
                 }
                 if let Some(dir) = dialog.pick_folder() {
-                    self.folders.set_root(&dir);
-                    self.settings.workspace = Some(dir);
-                    self.settings.folder_panel = true;
+                    self.open_workspace(dir);
                 }
             }
             Action::CloseWorkspace => {
