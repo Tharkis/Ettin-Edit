@@ -50,6 +50,8 @@ mod self_update;
 mod session;
 mod settings;
 mod settings_sync;
+#[cfg(windows)]
+mod shell_menu;
 mod shortcut_ui;
 mod startup_window;
 mod style_ui;
@@ -70,6 +72,19 @@ mod watch;
 
 use std::path::PathBuf;
 
+/// A file or folder from the command line. Explorer's "Open with Ettin Edit"
+/// on the empty space of a drive passes `"C:\"`, which Windows' rules for
+/// splitting a command line read as `C:"`; no Windows path ends in a quote.
+fn arg_path(arg: std::ffi::OsString) -> PathBuf {
+    if cfg!(windows)
+        && let Some(s) = arg.to_str()
+        && let Some(root) = s.strip_suffix('"')
+    {
+        return PathBuf::from(format!("{root}\\"));
+    }
+    PathBuf::from(arg)
+}
+
 fn main() -> eframe::Result {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if let Some(code) = cli::run(&args) {
@@ -81,7 +96,7 @@ fn main() -> eframe::Result {
         if arg == "--multi-instance" || arg == "-multiInst" {
             multi_instance = true;
         } else {
-            files.push(PathBuf::from(arg));
+            files.push(arg_path(arg));
         }
     }
 

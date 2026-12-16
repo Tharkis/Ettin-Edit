@@ -40,6 +40,7 @@ ChangesEnvironment=yes
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 Name: "contextmenu"; Description: "Add ""Edit with Ettin Edit"" to the right-click menu of every file"; GroupDescription: "Explorer:"
+Name: "foldermenu"; Description: "Add ""Open with Ettin Edit"" to the right-click menu of folders"; GroupDescription: "Explorer:"
 Name: "openwith"; Description: "List Ettin Edit under ""Open with"" for text and code files"; GroupDescription: "Explorer:"
 Name: "addtopath"; Description: "Add Ettin Edit to the PATH, so ettin-edit works in a terminal"; GroupDescription: "Command line:"; Flags: unchecked
 
@@ -61,10 +62,24 @@ Root: HKA; Subkey: "Software\Classes\Applications\ettin-edit.exe\shell\open\comm
 Root: HKA; Subkey: "Software\Classes\EttinEdit.Document"; ValueType: string; ValueData: "Text document"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\EttinEdit.Document\DefaultIcon"; ValueType: string; ValueData: "{app}\ettin-edit.exe,0"; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\EttinEdit.Document\shell\open\command"; ValueType: string; ValueData: """{app}\ettin-edit.exe"" ""%1"""; Tasks: openwith
-; "Edit with Ettin Edit" on every file.
-Root: HKA; Subkey: "Software\Classes\*\shell\EttinEdit"; ValueType: string; ValueData: "Edit with Ettin Edit"; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKA; Subkey: "Software\Classes\*\shell\EttinEdit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\ettin-edit.exe,0"; Tasks: contextmenu
-Root: HKA; Subkey: "Software\Classes\*\shell\EttinEdit\command"; ValueType: string; ValueData: """{app}\ettin-edit.exe"" ""%1"""; Tasks: contextmenu
+; "Edit with Ettin Edit" on every file, and "Open with Ettin Edit" on folders
+; and their background, which opens the folder as the workspace. Preferences
+; can turn these on and off too (src/shell_menu.rs uses the same keys), so the
+; updater, which repeats the tasks picked at install, doesn't add them back.
+Root: HKA; Subkey: "Software\Classes\*\shell\EttinEdit"; ValueType: string; ValueData: "Edit with Ettin Edit"; Flags: uninsdeletekey; Tasks: contextmenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\*\shell\EttinEdit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\ettin-edit.exe,0"; Tasks: contextmenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\*\shell\EttinEdit\command"; ValueType: string; ValueData: """{app}\ettin-edit.exe"" ""%1"""; Tasks: contextmenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\Directory\shell\EttinEdit"; ValueType: string; ValueData: "Open with Ettin Edit"; Flags: uninsdeletekey; Tasks: foldermenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\Directory\shell\EttinEdit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\ettin-edit.exe,0"; Tasks: foldermenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\Directory\shell\EttinEdit\command"; ValueType: string; ValueData: """{app}\ettin-edit.exe"" ""%V"""; Tasks: foldermenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\EttinEdit"; ValueType: string; ValueData: "Open with Ettin Edit"; Flags: uninsdeletekey; Tasks: foldermenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\EttinEdit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\ettin-edit.exe,0"; Tasks: foldermenu; Check: not IsSelfUpdate
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\EttinEdit\command"; ValueType: string; ValueData: """{app}\ettin-edit.exe"" ""%V"""; Tasks: foldermenu; Check: not IsSelfUpdate
+; Entries turned on in Preferences are the current user's; uninstalling
+; removes them as well, without setup ever making them.
+Root: HKCU; Subkey: "Software\Classes\*\shell\EttinEdit"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\EttinEdit"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\EttinEdit"; Flags: uninsdeletekey dontcreatekey
 ; Text and code file types offer Ettin Edit under "Open with" (Windows keeps
 ; the current default app; people pick Ettin Edit there to make it the default).
 Root: HKA; Subkey: "Software\Classes\.txt\OpenWithProgids"; ValueType: string; ValueName: "EttinEdit.Document"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith

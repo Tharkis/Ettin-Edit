@@ -48,7 +48,7 @@ it starts.
 ## The command line
 
 ```
-ettin-edit [--multi-instance] [file ...]
+ettin-edit [--multi-instance] [file-or-folder ...]
 ettin-edit --recipe NAME [--allow-commands] [--in-place] [--out FILE] [file ...]
 ettin-edit --list-recipes
 ```
@@ -64,9 +64,32 @@ ettin-edit --list-recipes
   (or standard input) without opening a window; `--out` writes the result to
   a file, and `--list-recipes` lists your recipes.
 - A workbook (`.xlsx`, `.ods` and so on) opens as a [table](tables.md).
+- A folder opens as the workspace in the folder panel, as **File > Open
+  Folder as Workspace…** does. So does a folder dropped on the window.
 
 On Windows, the installer can add Ettin Edit to the `PATH` so this works in
 any terminal. On Linux the packages put `ettin-edit` on the `PATH`.
+
+## The Explorer right-click menu
+
+On Windows, Ettin Edit can add two entries, with its icon, to the menu you get
+by right-clicking in Explorer:
+
+- **Edit with Ettin Edit** on every file.
+- **Open with Ettin Edit** on a folder, or on the empty space inside one,
+  which opens that folder as the workspace.
+
+Turn them on and off under **Settings > Preferences > General > Windows
+Explorer**, or pick them when you install. They are set for your Windows
+account only and need no administrator rights; they start the copy of Ettin
+Edit that turned them on, so this also works with the `.zip`. If you move
+that copy, Preferences says the entry opens another copy and offers **Use
+this copy**. Entries made by an installation for all users show as on, and are
+changed by running setup again.
+
+On Windows 11 the entries are under **Show more options** (or
+<kbd>Shift+F10</kbd>): the shorter first menu only lists apps that ship as a
+signed Windows package with their own shell extension.
 
 ## Plugins' environment
 

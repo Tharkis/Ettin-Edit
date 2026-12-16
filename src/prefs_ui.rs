@@ -274,6 +274,9 @@ impl PrefsDialog {
         self.open = true;
         self.focus_search = true;
         self.languages = crate::i18n::available();
+        // The installer, or another copy, may have changed the entries.
+        #[cfg(windows)]
+        crate::shell_menu::refresh();
     }
 
     fn load_fonts(&mut self, ctx: &egui::Context) {
@@ -1146,6 +1149,8 @@ fn files(
         &t!("prefs-single-instance"),
         "single instance window",
     );
+    #[cfg(windows)]
+    explorer_menu(ui, form);
     form.heading(t!("prefs-files"));
     form.check(
         ui,
@@ -1284,6 +1289,62 @@ fn files(
                 .small()
                 .weak(),
         );
+    }
+}
+
+/// The Explorer right-click menu. These live in the registry, not in the
+/// settings, so Undo Changes and Reset Section leave them alone.
+#[cfg(windows)]
+fn explorer_menu(ui: &mut Ui, form: &mut Form) {
+    use crate::shell_menu::{self, Entry, State};
+    form.heading(t!("prefs-explorer"));
+    let status = shell_menu::status();
+    let mut shown = false;
+    for (entry, label, keywords) in [
+        (
+            Entry::Files,
+            t!("prefs-explorer-files"),
+            "explorer context menu right-click shell windows edit with",
+        ),
+        (
+            Entry::Folders,
+            t!("prefs-explorer-folders"),
+            "explorer context menu right-click shell folder directory workspace open with",
+        ),
+    ] {
+        if !form.show(ui, &label, keywords) {
+            continue;
+        }
+        shown = true;
+        let state = status.get(entry);
+        let mut on = state.is_on();
+        ui.horizontal_wrapped(|ui| {
+            let r = ui
+                .add_enabled(
+                    *state != State::Machine,
+                    egui::Checkbox::new(&mut on, label.as_str()),
+                )
+                .on_disabled_hover_text(t!("prefs-explorer-all-users"));
+            if r.changed() {
+                shell_menu::set(entry, on);
+            }
+            if *state == (State::User { current: false }) {
+                ui.label(
+                    RichText::new(t!("prefs-explorer-other-copy"))
+                        .small()
+                        .weak(),
+                );
+                if ui.small_button(t!("prefs-explorer-use-this")).clicked() {
+                    shell_menu::set(entry, true);
+                }
+            }
+        });
+    }
+    if shown {
+        if let Some(e) = &status.error {
+            ui.colored_label(ui.visuals().error_fg_color, e.as_str());
+        }
+        ui.label(RichText::new(t!("prefs-explorer-hint")).small().weak());
     }
 }
 

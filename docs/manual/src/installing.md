@@ -11,7 +11,10 @@ Download one of these:
   - **Install for me only**, which needs no administrator rights, or
     **Install for all users**.
   - A desktop shortcut (optional).
-  - **Edit with Ettin Edit** in the right-click menu of every file in Explorer.
+  - **Edit with Ettin Edit** in the right-click menu of every file in Explorer,
+    and **Open with Ettin Edit** on folders, which opens the folder as the
+    workspace. Both can be changed later in Preferences ([The Explorer
+    right-click menu](folders.md#the-explorer-right-click-menu)).
   - **Open with** entries for 33 common text and code file types.
   - Adding Ettin Edit to the `PATH`, so `ettin-edit file.txt` works in a
     terminal (optional).
