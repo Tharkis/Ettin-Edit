@@ -68,6 +68,16 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="2.8.3" date="2026-12-16">
+      <description>
+        <p>The AppImage now runs on more Linux systems.</p>
+        <ul>
+          <li>The AppImage brings its own keyboard library (libxkbcommon), so it starts on systems that don't have libxkbcommon-x11 installed instead of closing at once</li>
+          <li>The Linux builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, openSUSE Leap 15.6 and later)</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.3</url>
+    </release>
     <release version="2.8.2" date="2026-11-19">
       <description>
         <p>The window's title bar now matches other apps on GNOME.</p>

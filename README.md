@@ -34,13 +34,13 @@
 
 <!-- Keep this to the latest two releases: each release adds itself at the top and drops the oldest. -->
 
+**[2.8.3: AppImage for more systems](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.3)**
+
+- The AppImage brings its own keyboard library and is built for older systems, so it starts on Ubuntu 22.04 and other systems without `libxkbcommon-x11`.
+
 **[2.8.2: Title bar that matches the desktop](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.2)**
 
 - On GNOME and other Wayland desktops that leave the title bar to the app, Ettin Edit now has a proper GNOME-style title bar instead of a plain grey strip with square buttons.
-
-**[2.8.1: Fonts for more scripts](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.1)**
-
-- Bangla, Hindi, Tamil, Thai and other scripts show as text instead of boxes: Ettin Edit now finds a font for them on your system.
 
 Older releases are listed in [FEATURES.md](FEATURES.md#release-history) and on the [releases page](https://github.com/Tharkis/Ettin-Edit/releases).
 
