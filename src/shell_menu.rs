@@ -145,7 +145,27 @@ pub fn set(entry: Entry, on: bool) {
 
 /// The command Explorer runs, as the installer writes it.
 fn command_for(exe: &Path, entry: Entry) -> String {
-    format!("\"{}\" \"{}\"", exe.display(), entry.argument())
+    format!("\"{}\" \"{}\"", plain(exe), entry.argument())
+}
+
+/// `exe` as the installer writes it. This copy's path is canonicalized,
+/// which on Windows gives a `\\?\` path; without this the installer's own
+/// entries would read as another copy's, and the icon and command would carry
+/// the prefix.
+fn plain(exe: &Path) -> String {
+    let path = exe.display().to_string();
+    let short = if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\")
+        && rest.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && rest.as_bytes().get(1) == Some(&b':')
+    {
+        rest.to_owned()
+    } else {
+        return path;
+    };
+    // Past MAX_PATH only the \\?\ form works.
+    if short.len() < 260 { short } else { path }
 }
 
 /// Paths in Windows don't care about case.
@@ -154,7 +174,7 @@ fn same_command(a: &str, b: &str) -> bool {
 }
 
 fn write(entry: Entry, base: &str, exe: &Path) -> Result<(), String> {
-    let icon = format!("{},0", exe.display());
+    let icon = format!("{},0", plain(exe));
     let command = command_for(exe, entry);
     let label = entry.label();
     for key in entry.keys() {
@@ -371,6 +391,26 @@ mod tests {
             r#""c:\program files\ettin edit\ETTIN-EDIT.exe" "%1" "#,
             &command_for(exe, Entry::Files)
         ));
+    }
+
+    #[test]
+    fn canonical_paths_match_the_installer() {
+        // What canonicalize gives for this copy's own path on Windows.
+        let exe = Path::new(r"\\?\C:\Program Files\Ettin Edit\ettin-edit.exe");
+        assert_eq!(
+            command_for(exe, Entry::Files),
+            r#""C:\Program Files\Ettin Edit\ettin-edit.exe" "%1""#
+        );
+        assert_eq!(
+            plain(Path::new(r"\\?\UNC\server\share\ettin-edit.exe")),
+            r"\\server\share\ettin-edit.exe"
+        );
+        // Not a drive or a share: left alone.
+        let volume = r"\\?\Volume{0}\ettin-edit.exe";
+        assert_eq!(plain(Path::new(volume)), volume);
+        // Too long for the plain form.
+        let long = format!(r"\\?\C:\{}\ettin-edit.exe", "a".repeat(260));
+        assert_eq!(plain(Path::new(&long)), long);
     }
 
     #[test]
