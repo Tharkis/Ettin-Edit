@@ -2515,8 +2515,9 @@ impl EttinApp {
     }
 
     fn menu_bar(&mut self, ui: &mut Ui) {
+        let mut titles = crate::menu::BarTitles::default();
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(t!("menu-file"), |ui| {
+            titles.add(ui.menu_button(t!("menu-file"), |ui| {
                 self.menu_item(ui, &t!("new"), Action::NewTab);
                 self.menu_item(ui, &t!("open-dots"), Action::Open);
                 self.menu_item(
@@ -2571,11 +2572,11 @@ impl EttinApp {
                 self.menu_item(ui, &t!("close-others"), Action::CloseOthers);
                 ui.separator();
                 self.menu_item(ui, &t!("exit"), Action::Quit);
-            });
-            ui.menu_button(t!("menu-edit"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-edit"), |ui| {
                 self.shared_menu(ui, menus::SharedMenu::Edit)
-            });
-            ui.menu_button(t!("menu-search"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-search"), |ui| {
                 self.menu_item(ui, &t!("find-dots"), Action::Find);
                 self.menu_item(ui, &t!("replace-dots"), Action::Replace);
                 self.menu_item(ui, &t!("find-next"), Action::FindNext);
@@ -2615,8 +2616,8 @@ impl EttinApp {
                     );
                     self.menu_item(ui, &t!("inverse-bookmarks"), Action::InverseBookmarks);
                 });
-            });
-            ui.menu_button(t!("menu-view"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-view"), |ui| {
                 let s = self.settings.clone();
                 self.toggle_item(ui, &t!("word-wrap"), s.word_wrap, Action::ToggleWordWrap);
                 self.toggle_item(
@@ -2760,20 +2761,20 @@ impl EttinApp {
                 self.menu_item(ui, &t!("reset-zoom"), Action::ZoomReset);
                 ui.separator();
                 self.menu_item(ui, &t!("summary-dots"), Action::Summary);
-            });
-            ui.menu_button(t!("menu-encoding"), |ui| self.encoding_menu(ui));
-            ui.menu_button(t!("menu-language"), |ui| self.language_menu(ui));
-            ui.menu_button(t!("menu-transform"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-encoding"), |ui| self.encoding_menu(ui)));
+            titles.add(ui.menu_button(t!("menu-language"), |ui| self.language_menu(ui)));
+            titles.add(ui.menu_button(t!("menu-transform"), |ui| {
                 self.shared_menu(ui, menus::SharedMenu::Transform)
-            });
-            ui.menu_button(t!("menu-table"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-table"), |ui| {
                 self.shared_menu(ui, menus::SharedMenu::Table)
-            });
-            ui.menu_button(t!("menu-tools"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-tools"), |ui| {
                 self.shared_menu(ui, menus::SharedMenu::Tools)
-            });
-            ui.menu_button(t!("menu-plugins"), |ui| self.plugins_menu(ui));
-            ui.menu_button(t!("menu-settings"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-plugins"), |ui| self.plugins_menu(ui)));
+            titles.add(ui.menu_button(t!("menu-settings"), |ui| {
                 self.menu_item(ui, &t!("preferences-dots"), Action::Preferences);
                 self.menu_item(ui, &t!("shortcut-mapper-dots"), Action::ShortcutMapper);
                 self.menu_item(ui, &t!("customise-toolbar-dots"), Action::CustomiseToolbar);
@@ -2843,8 +2844,8 @@ impl EttinApp {
                 self.menu_item(ui, &t!("export-settings-dots"), Action::ExportSettings);
                 self.menu_item(ui, &t!("import-settings-dots"), Action::ImportSettings);
                 self.menu_item(ui, &t!("open-settings-folder"), Action::OpenSettingsFolder);
-            });
-            ui.menu_button(t!("menu-help"), |ui| {
+            }));
+            titles.add(ui.menu_button(t!("menu-help"), |ui| {
                 self.menu_item(ui, &t!("welcome"), Action::Welcome);
                 self.menu_item(ui, &t!("user-manual"), Action::UserManual);
                 self.menu_item(ui, &t!("user-manual-web"), Action::WebManual);
@@ -2858,8 +2859,9 @@ impl EttinApp {
                 );
                 ui.separator();
                 self.menu_item(ui, &t!("about-ettin-edit"), Action::About);
-            });
+            }));
         });
+        titles.follow_pointer(ui.ctx());
     }
 
     /// View > Theme: pick a theme, or edit and reload them.
