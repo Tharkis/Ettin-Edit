@@ -87,6 +87,17 @@ end-of-line symbols and invisible characters, indent guides, and the
 **Long-line marker at column**, with its column. These are the same switches
 as in the [View menu](view.md#what-the-editor-shows).
 
+**Pasting and viewers**: what happens when you paste into an empty tab, and
+which viewers open by themselves for their kind of file. All five are on by
+default. See [Pasted text](languages.md#pasted-text) and
+[Viewers that open by themselves](view.md#viewers-that-open-by-themselves).
+
+- **Detect the language of pasted text**
+- **Format minified JSON and XML when pasted into an empty tab**
+- **Open the Markdown Preview for Markdown**
+- **Open the JSON Tree for JSON**
+- **Open the table view for CSV and TSV**
+
 **Typing**
 
 - **Close brackets and quotes automatically** (**Settings > Auto-Close
@@ -179,10 +190,11 @@ menu](folders.md#the-explorer-right-click-menu).
 - **Line ending**: your system's usual one (LF on Linux, CR LF on Windows),
   or one you choose.
 - **Encoding**: UTF-8 unless you choose another.
-- **Language**: Plain Text, or the language you write most, so new tabs are
-  coloured and complete as that language straight away.
+- **New tabs start in**: Plain Text, or the language you write most, so new
+  tabs are coloured and complete as that language straight away.
 
-Opened files always keep their own line ending and encoding.
+Opened files always keep their own line ending and encoding, and get their
+language from the file.
 
 **Suggestions**
 

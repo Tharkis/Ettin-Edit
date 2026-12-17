@@ -15,10 +15,67 @@ Markdown, JSON, YAML, XML, shell scripts and more), plus its own grammars for:
 - Kotlin, Swift, Dart, Zig
 - CMake, Nginx, `.env` files
 - Protocol Buffers, GraphQL, Terraform / HCL
+- CSV (`.csv`) and TSV (`.tsv`)
 
-Pick a language for the current file from the **Language** menu. Ettin Edit
-chooses one when a file opens, by its name, its extension and finally its
-first line (a shebang such as `#!/usr/bin/env python3`).
+## Choosing a language
+
+Pick a language for the current file from the **Language** menu, or click the
+language on the status bar. Ettin Edit chooses one when a file opens, by its
+name, its extension and finally its first line (a shebang such as
+`#!/usr/bin/env python3`).
+
+Formatting a whole tab as JSON or XML sets its language too, and so does
+showing a Plain Text tab as a [table](tables.md).
+
+New tabs start in Plain Text. To start them in another language, choose it
+next to **New tabs start in** in **Settings > Preferences > Files and
+Startup**.
+
+### Pasted text
+
+When you paste into an empty new tab, Ettin Edit sets the tab's language if
+it's sure what the text is:
+
+| Language | What it looks for |
+| --- | --- |
+| JSON | An object or a list that is valid JSON |
+| XML | Well-formed XML that isn't HTML |
+| CSV and TSV | At least three lines with the same number of commas, semicolons or tabs |
+| Markdown | Fenced code, several headings, or a heading or a list together with each other or with links |
+
+Anything else keeps the language the tab has. So does a tab whose language
+you chose yourself, and one that belongs to a file.
+
+JSON or XML on one long line (500 characters or more) is also formatted, with
+the same indent as **Format JSON** and **Format XML**. That is an undo step of
+its own: <kbd>Ctrl+Z</kbd> gives back the line as you pasted it. Text over 2
+million characters isn't formatted.
+
+The [viewer for the language](view.md#viewers-that-open-by-themselves) then
+opens. To turn any of this off, see **Pasting and viewers** in
+[Preferences](preferences.md#editing).
+
+### Pinned languages
+
+Pin the languages you use most to keep them at the top of the lists, in the
+order you pinned them:
+
+- click the pin next to a language in the status bar's list, or
+- choose **Language > Pin** followed by the name of the current tab's
+  language.
+
+Do the same again to unpin it. Pinned languages come first in the
+**Language** menu, the status bar's list and the languages in
+[Customise Toolbar](toolbar.md#customising). Plain Text can be pinned too.
+
+### Recent languages
+
+Below the pinned languages, the same three lists show the last five languages
+you used under **Recent**, newest first: those you picked yourself, and those
+set by formatting, by showing a table or from pasted text. A pinned language
+isn't repeated there.
+
+## Adding languages
 
 You can add your own languages, or replace a built-in one, in three ways:
 

@@ -14,7 +14,7 @@ use crate::tools::transform::TransformOp;
 
 /// Texts up to this many characters are read straight away when a menu
 /// opens; longer ones are read on a thread.
-const READ_NOW_CHARS: usize = 2 * 1024 * 1024;
+pub(super) const READ_NOW_CHARS: usize = 2 * 1024 * 1024;
 /// The toolbar only works out the format of texts up to this size, so
 /// typing in a big file stays quick; it never starts a thread.
 const TOOLBAR_CHARS: usize = 256 * 1024;

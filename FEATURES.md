@@ -21,6 +21,23 @@ the [README](README.md#whats-new), which always covers the latest two releases.
 
 ## Release history
 
+### 2.9.0: Viewers that open themselves
+
+Markdown, JSON and CSV files open with the viewer made for them, and the languages you use most stay within reach ([Viewers that open by themselves](docs/manual/src/view.md#viewers-that-open-by-themselves)).
+
+- [x] **Viewers open automatically** (`src/app/autoview.rs`): Markdown Preview for Markdown, the JSON Tree for JSON and the table view for CSV and TSV, when a file is opened, its tab is switched to or the tab's language changes; they close again on a tab they aren't for. A viewer you close stays closed for that tab, and one you open yourself stays open
+- [x] **Preferences > Editing > Pasting and viewers**: a switch for each viewer, all on by default. Files that are too big (over 20 MB for a table) open as text
+- [x] **Toggle Viewer** (<kbd>Ctrl+Alt+W</kbd>), in the View menu, on the toolbar's View tab and in the command palette: opens or closes the viewer for the tab's language. Markdown Preview has <kbd>Ctrl+Shift+M</kbd> in both keymaps (VS Code style's <kbd>Ctrl+Shift+V</kbd> arrived as a paste and never worked). Shortcuts you set yourself stay as they are, even when they use a key that is a new default
+- [x] **Pasted text gets its language**: JSON, XML, CSV, TSV and Markdown pasted into an empty new tab, when it's clear what it is ([Pasted text](docs/manual/src/languages.md#pasted-text)); a switch in Preferences
+- [x] **Pasted one-line JSON and XML is formatted** in an empty tab, as its own undo step; a switch in Preferences
+- [x] **Show as Table** in the View menu and the right-click menu, for any text tab; a Plain Text tab becomes CSV, or TSV when it's separated by tabs
+- [x] **CSV and TSV languages**, with their own grammars for `.csv` and `.tsv` files
+- [x] **Formatters set the language**: JSON Format, Minify and Sort Keys and XML Pretty Print on a whole tab make it JSON or XML, from macros and recipes too
+- [x] **Pinned languages** at the top of the Language menu, the status bar's list and the languages in Customise Toolbar, in the order they were pinned; pin them with the pin button in the status bar's list or **Language > Pin** ([Pinned languages](docs/manual/src/languages.md#pinned-languages))
+- [x] **Recent languages**: the last five, below the pinned ones in the same three lists
+- [x] **New tabs start in** a language you choose, in Preferences > Files and Startup
+- [x] New text in all four interface languages
+
 ### 2.8.3: Explorer menu, and an AppImage for more systems
 
 Thanks to [@1mm0rt41PC](https://github.com/1mm0rt41PC) for the Explorer menu and menu bar changes ([#50](https://github.com/Tharkis/Ettin-Edit/pull/50), [#51](https://github.com/Tharkis/Ettin-Edit/pull/51)).
@@ -755,6 +772,9 @@ Bugs reported but not yet in a release, with the release that fixes them.
 ## Roadmap
 
 Features that are planned or only partly done.
+
+### Next
+- [ ] Follow the system's light or dark theme by default ([#53](https://github.com/Tharkis/Ettin-Edit/issues/53))
 
 ### Planned (not yet scheduled)
 The UX plan from the 2.0.0 review is finished with 2.5.

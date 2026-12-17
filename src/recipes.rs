@@ -575,6 +575,25 @@ impl Recipe {
         Ok(text)
     }
 
+    /// The language of the recipe's result `text`, when its last step formats
+    /// JSON or XML.
+    pub fn result_language(&self, text: &str) -> Option<&'static str> {
+        let (_, last) = self.enabled().last()?;
+        match last {
+            Step::Json {
+                kind: JsonOp::SortKeys,
+            } => Some("JSON"),
+            // Text that isn't JSON was formatted as JavaScript.
+            Step::Json {
+                kind: JsonOp::Format | JsonOp::Minify,
+            } => json::parse(text).is_ok().then_some("JSON"),
+            Step::Xml {
+                kind: XmlOp::PrettyPrint | XmlOp::PrettyPrintAttributes,
+            } => Some("XML"),
+            _ => None,
+        }
+    }
+
     /// Whether the first step reads a workbook, which needs the file's bytes
     /// rather than its text.
     pub fn wants_bytes(&self) -> bool {
@@ -1093,6 +1112,32 @@ mod tests {
             .into(),
         );
         assert_eq!(r.run("<a/>", &Env::default()).unwrap_err().step, 3);
+    }
+
+    #[test]
+    fn a_recipe_that_ends_by_formatting_names_the_language() {
+        let mut r = Recipe::new("t");
+        assert_eq!(r.result_language("{}"), None);
+        r.steps.push(Step::ReverseLines.into());
+        assert_eq!(r.result_language("{}"), None);
+        let format = Step::Json {
+            kind: JsonOp::Format,
+        };
+        r.steps.push(format.into());
+        assert_eq!(r.result_language("{}"), Some("JSON"));
+        // Formatted as JavaScript.
+        assert_eq!(r.result_language("let a = 1;"), None);
+        let pretty = Step::Xml {
+            kind: XmlOp::PrettyPrint,
+        };
+        r.steps.push(pretty.into());
+        assert_eq!(r.result_language("<a/>"), Some("XML"));
+        // A step that is switched off doesn't count, and only the last
+        // step does.
+        r.steps[2].enabled = false;
+        assert_eq!(r.result_language("{}"), Some("JSON"));
+        r.steps.push(Step::JoinLines.into());
+        assert_eq!(r.result_language("{}"), None);
     }
 
     #[test]

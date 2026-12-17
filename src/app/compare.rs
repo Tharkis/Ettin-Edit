@@ -314,6 +314,7 @@ impl EttinApp {
             Some(CompareAction::Jump { doc, line }) => {
                 if let Some(i) = self.docs.iter().position(|d| d.id == doc) {
                     self.select(i);
+                    self.show_text_at(i);
                     self.docs[i].editor.select_at(line, 0, 0);
                 }
             }

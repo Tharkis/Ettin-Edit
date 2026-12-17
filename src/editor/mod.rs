@@ -140,6 +140,9 @@ pub struct Editor {
     /// Bytes pasted since the app last looked (it may suggest a transform
     /// for a big paste).
     pub pasted: usize,
+    /// The buffer version right after a paste into an empty text, until the
+    /// app looks.
+    pub pasted_into_empty: Option<u64>,
     /// Typing behaviour (auto-close, indentation, completion), set by the app.
     pub opts: EditOptions,
     /// The completion list, while it is open.
@@ -247,6 +250,7 @@ impl Editor {
             search_hits: Arc::default(),
             line_preview: None,
             pasted: 0,
+            pasted_into_empty: None,
             marks: Vec::new(),
             bookmarks: BTreeSet::new(),
             decorations: Vec::new(),
@@ -579,6 +583,7 @@ impl Editor {
     /// Pastes `text`; one line per caret when the line count matches the caret count.
     pub fn paste(&mut self, ctx: &egui::Context, text: &str) {
         self.pasted += text.len();
+        let empty = self.buffer.is_empty() && !self.buffer.read_only;
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let lines: Vec<&str> = text.split('\n').collect();
         let per_caret = self.selections.len() > 1 && lines.len() == self.selections.len();
@@ -605,6 +610,7 @@ impl Editor {
             .buffer
             .apply(&before, reps, EditKind::Other, Self::now(ctx));
         self.set_selections(after);
+        self.pasted_into_empty = empty.then(|| self.buffer.version());
     }
 
     pub fn newline(&mut self, ctx: &egui::Context) {
@@ -1064,6 +1070,38 @@ mod tests {
         e.selections = Selections::from_vec(vec![Selection::caret(1), Selection::caret(3)], 0);
         e.paste(&ctx, "1\n2");
         assert_eq!(e.buffer.text(), "x1\ny2");
+    }
+
+    #[test]
+    fn a_paste_into_an_empty_text_is_noted() {
+        let ctx = egui::Context::default();
+        let mut e = ed("", 0);
+        e.paste(&ctx, "{}");
+        assert_eq!(e.pasted_into_empty, Some(e.buffer.version()));
+        // An edit after the paste.
+        e.insert_text(&ctx, "x");
+        assert_ne!(e.pasted_into_empty, Some(e.buffer.version()));
+        // After other text, or over it.
+        e.paste(&ctx, "{}");
+        assert_eq!(e.pasted_into_empty, None);
+        e.select_all();
+        e.paste(&ctx, "[]");
+        assert_eq!(e.pasted_into_empty, None);
+    }
+
+    /// Formatting a paste is its own undo step.
+    #[test]
+    fn undo_after_formatting_a_paste_gives_the_paste_back() {
+        let ctx = egui::Context::default();
+        let mut e = ed("", 0);
+        e.paste(&ctx, "[1,2]");
+        let pretty = crate::tools::json::format("[1,2]", "  ").unwrap();
+        e.replace_ranges(&ctx, vec![(0..5, pretty)], false);
+        assert_eq!(e.buffer.text(), "[\n  1,\n  2\n]");
+        e.undo();
+        assert_eq!(e.buffer.text(), "[1,2]");
+        e.undo();
+        assert_eq!(e.buffer.text(), "");
     }
 
     #[test]

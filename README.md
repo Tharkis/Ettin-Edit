@@ -34,15 +34,17 @@
 
 <!-- Keep this to the latest two releases: each release adds itself at the top and drops the oldest. -->
 
+**[2.9.0: Viewers that open themselves](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.9.0)**
+
+- Markdown Preview, the JSON Tree and the table view open by themselves for Markdown, JSON and CSV/TSV tabs; switch each off in Preferences. Toggle Viewer (<kbd>Ctrl+Alt+W</kbd>) opens or closes the right one.
+- Text pasted into an empty tab gets its language, and one-line JSON or XML is formatted. Formatting JSON or XML sets the tab's language.
+- Pin the languages you use most to the top of the language lists, with your recent ones below them. Show as Table is in the View and right-click menus.
+
 **[2.8.3: Explorer menu, and an AppImage for more systems](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.3)**
 
 - Windows: "Edit with Ettin Edit" on files and "Open with Ettin Edit" on folders in Explorer's right-click menu, turned on in Preferences.
 - With a menu open, pointing at another menu title opens it.
 - The AppImage brings its own keyboard library and is built for older systems, so it starts on Ubuntu 22.04 and other systems without `libxkbcommon-x11`.
-
-**[2.8.2: Title bar that matches the desktop](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.2)**
-
-- On GNOME and other Wayland desktops that leave the title bar to the app, Ettin Edit now has a proper GNOME-style title bar instead of a plain grey strip with square buttons.
 
 Older releases are listed in [FEATURES.md](FEATURES.md#release-history) and on the [releases page](https://github.com/Tharkis/Ettin-Edit/releases).
 

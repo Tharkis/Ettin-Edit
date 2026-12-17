@@ -115,6 +115,22 @@ pub struct Settings {
     /// Markdown Preview (and Markdown in plugin panels) loads images from
     /// web addresses. Off, they show as their descriptions (Ettin Edit 2.6).
     pub markdown_web_images: bool,
+    /// Viewers that open by themselves for their language (Ettin Edit 2.9):
+    /// Markdown Preview for Markdown, the JSON Tree for JSON and the table
+    /// view for CSV and TSV.
+    pub auto_markdown_preview: bool,
+    pub auto_json_tree: bool,
+    pub auto_table_view: bool,
+    /// Languages at the top of the language lists, in the order pinned. May
+    /// name languages that aren't there now.
+    pub pinned_languages: Vec<String>,
+    /// The languages set last, newest first; the lists show them under the
+    /// pinned ones.
+    pub recent_languages: Vec<String>,
+    /// Work out the language of text pasted into an empty tab.
+    pub detect_pasted_language: bool,
+    /// Format JSON or XML on one long line when it's pasted into an empty tab.
+    pub format_pasted: bool,
     /// Commands run with Transform > Filter Through Command, newest first.
     pub pipe_commands: Vec<String>,
     /// Recipes whose shell commands may run without asking, by
@@ -328,6 +344,13 @@ impl Default for Settings {
             toolbar_mode: ToolbarMode::Full,
             show_menu_bar: true,
             markdown_web_images: true,
+            auto_markdown_preview: true,
+            auto_json_tree: true,
+            auto_table_view: true,
+            pinned_languages: Vec::new(),
+            recent_languages: Vec::new(),
+            detect_pasted_language: true,
+            format_pasted: true,
             pipe_commands: Vec::new(),
             allowed_recipes: Vec::new(),
             recent_commands: Vec::new(),
@@ -465,9 +488,51 @@ impl Settings {
         }
     }
 
+    /// The language new tabs start in: the saved one, or Plain Text when it
+    /// isn't there now.
+    pub fn new_tab_language(&self, languages: &[String]) -> &str {
+        if languages.contains(&self.new_language) {
+            &self.new_language
+        } else {
+            crate::highlight::PLAIN_TEXT
+        }
+    }
+
     pub fn push_recent(&mut self, path: PathBuf) {
         self.recent_files.retain(|p| p != &path);
         self.recent_files.insert(0, path);
         self.recent_files.truncate(MAX_RECENT);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Settings files from before 2.9 have none of the viewer and paste
+    /// switches.
+    #[test]
+    fn older_settings_open_viewers_automatically() {
+        let s = Settings::from_json(r#"{"theme": "Ettin Light"}"#).unwrap();
+        assert!(s.auto_markdown_preview && s.auto_json_tree && s.auto_table_view);
+        assert!(s.detect_pasted_language && s.format_pasted);
+        assert!(s.pinned_languages.is_empty() && s.recent_languages.is_empty());
+        let mut s = s;
+        s.auto_json_tree = false;
+        s.pinned_languages.push("JSON".into());
+        let back = Settings::from_json(&s.to_json()).unwrap();
+        assert!(back.auto_markdown_preview && !back.auto_json_tree);
+        assert_eq!(back.pinned_languages, ["JSON"]);
+    }
+
+    #[test]
+    fn new_tabs_start_in_a_language_that_exists() {
+        let languages = ["JSON".to_owned(), "Plain Text".to_owned()];
+        let mut s = Settings::default();
+        assert_eq!(s.new_tab_language(&languages), "Plain Text");
+        s.new_language = "JSON".into();
+        assert_eq!(s.new_tab_language(&languages), "JSON");
+        s.new_language = "My Language".into();
+        assert_eq!(s.new_tab_language(&languages), "Plain Text");
     }
 }

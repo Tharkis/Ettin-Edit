@@ -172,6 +172,39 @@ after saving. Unsaved changes to files up to 64 MB come back next time like
 any other tab's; for bigger files, Ettin Edit asks whether to save them when
 you quit. **Copy** copies at most 16 MB.
 
+## Viewers that open by themselves
+
+Three kinds of file open with a viewer that shows them better than plain
+text does:
+
+| Language | Viewer |
+| --- | --- |
+| Markdown | [Markdown Preview](#markdown-preview) |
+| JSON | [The JSON tree](json.md#the-json-tree) |
+| CSV and TSV | [The table view](tables.md) |
+
+The viewer opens when you open such a file, switch to its tab, or change a
+tab's [language](languages.md#choosing-a-language) to one of these. Pasting
+such text into an empty tab opens it too, as the paste
+[sets the language](languages.md#pasted-text). It closes again when you switch
+to a tab it isn't for.
+
+**View > Toggle Viewer** (<kbd>Ctrl+Alt+W</kbd>, or its button on the
+toolbar's View tab) opens or closes the viewer for the current tab's
+language, whichever of the three it is. It's dimmed when the language has no
+viewer.
+
+- Close a viewer that opened by itself, and it stays closed for that tab
+  until you change the tab's language or open the file again.
+- A viewer you open yourself stays open until you close it.
+- Going to a line of a CSV file, such as a search result, shows the text.
+- Big files open as text: CSV and TSV over 20 MB, and whatever is too big
+  for the JSON tree or the preview. You can still show a big CSV file as a
+  table yourself.
+
+To turn this off for a viewer, untick it in **Settings > Preferences >
+Editing > Pasting and viewers**.
+
 ## Markdown Preview
 
 **View > Markdown Preview** (<kbd>Ctrl+Shift+M</kbd>, or the Markdown button

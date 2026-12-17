@@ -232,6 +232,167 @@ pub fn is_csv(text: &str, language: &str) -> bool {
     without_pipes && crate::tools::convert::looks_like_csv(text)
 }
 
+/// "JSON" or "XML" when `text` (already cut with [`scan_part`]) is that on
+/// one long line. HTML isn't XML here: new line breaks can change how it
+/// looks.
+pub fn minified_language(text: &str, full_len: usize) -> Option<&'static str> {
+    if is_minified_json(text, full_len) {
+        Some("JSON")
+    } else if is_minified_xml(text) && is_xml(text, full_len > text.len()) {
+        Some("XML")
+    } else {
+        None
+    }
+}
+
+/// The language of a pasted text (already cut with [`scan_part`]), by its
+/// grammar's name. Only clear cases count: prose and code stay Plain Text.
+pub fn pasted_language(text: &str, full_len: usize) -> Option<&'static str> {
+    let cut = full_len > text.len();
+    if is_json(text, cut) {
+        return Some("JSON");
+    }
+    if is_xml(text, cut) {
+        return Some("XML");
+    }
+    // The other formats go by whole lines.
+    let lines = match text.rfind('\n') {
+        Some(end) if cut => &text[..end],
+        _ => text,
+    };
+    separated_language(lines).or_else(|| is_markdown(lines).then_some("Markdown"))
+}
+
+/// A JSON object or list with something in it. `[1]` is as likely a
+/// footnote. Text that was cut must be valid as far as it goes.
+fn is_json(text: &str, cut: bool) -> bool {
+    let text = text.trim();
+    if !text.starts_with(['{', '[']) {
+        return false;
+    }
+    match serde_json::from_str::<serde::de::IgnoredAny>(text) {
+        Ok(_) => text.contains(['"', ',']),
+        Err(e) => cut && e.is_eof(),
+    }
+}
+
+/// Elements that mean a piece of HTML, when there is no XML declaration.
+const HTML_ROOTS: &[&str] = &[
+    "a", "article", "b", "body", "button", "div", "h1", "h2", "h3", "h4", "h5", "h6", "head",
+    "html", "i", "img", "li", "main", "nav", "ol", "p", "pre", "script", "section", "span",
+    "strong", "style", "table", "ul",
+];
+
+/// Well-formed XML that isn't HTML. Of text that was cut, only the start
+/// can be judged.
+fn is_xml(text: &str, cut: bool) -> bool {
+    let text = text.trim_start_matches('\u{feff}').trim();
+    let Some(inside) = text.strip_prefix('<') else {
+        return false;
+    };
+    let declared = inside.starts_with("?xml");
+    let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '!' | '-' | ':' | '_');
+    let end = inside.find(|c: char| !name(c)).unwrap_or(inside.len());
+    let root = inside[..end].to_ascii_lowercase();
+    if !declared && (root == "!doctype" || HTML_ROOTS.contains(&root.as_str())) {
+        return false;
+    }
+    if cut {
+        declared || is_minified_xml(text)
+    } else {
+        crate::tools::xml::check(text).is_ok()
+    }
+}
+
+/// CSV or TSV: at least three lines with the same number of separators.
+fn separated_language(text: &str) -> Option<&'static str> {
+    use crate::tools::convert::separators;
+    if !is_csv(text, "Plain Text") {
+        return None;
+    }
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let even = |sep: char| {
+        let n = separators(lines[0], sep);
+        n > 0 && lines.iter().all(|l| separators(l, sep) == n)
+    };
+    // Indented code has a tab on each line too.
+    if even('\t') && !lines.iter().all(|l| l.starts_with('\t')) {
+        return Some("TSV");
+    }
+    let sep = [',', ';'].into_iter().find(|&s| even(s))?;
+    // "Paris, France" and "call(a, b);" are prose and code, and a separator
+    // only at the end of the line is punctuation.
+    let first = lines[0].trim_end();
+    let spaced = first.contains(&format!("{sep} "));
+    let code = sep == ',' && first.ends_with([';', '{', '(']);
+    (!spaced && !code && first.trim_end_matches(sep).contains(sep)).then_some("CSV")
+}
+
+/// A Markdown link or image, `[text](address)`. `list[i](x)` is code.
+fn has_link(line: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | ')' | ']');
+    line.match_indices("](").any(|(at, _)| {
+        let (before, after) = line.split_at(at);
+        match before.rfind('[') {
+            Some(open) => after.contains(')') && !before[..open].ends_with(word),
+            None => false,
+        }
+    })
+}
+
+/// The level of a Markdown heading line, 1 to 6.
+fn heading_level(line: &str) -> Option<usize> {
+    let level = line.bytes().take_while(|&b| b == b'#').count();
+    ((1..=6).contains(&level) && line[level..].starts_with(' ')).then_some(level)
+}
+
+/// A Markdown list item: `- `, `* `, `+ ` or `1. `.
+fn is_list_item(line: &str) -> bool {
+    let rest = line.trim_start();
+    // The `*` lines of a code comment are indented by an odd number.
+    if rest.starts_with("* ") {
+        return (line.len() - rest.len()).is_multiple_of(2);
+    }
+    let number = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    rest.starts_with("- ")
+        || rest.starts_with("+ ")
+        || (number.len() < rest.len() && number.starts_with(". "))
+}
+
+/// Markdown with clear signs: fenced code, several headings, or a list or a
+/// heading together with each other or with a link.
+fn is_markdown(text: &str) -> bool {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let (mut headings, mut subheadings, mut items, mut links) = (0, 0, 0, 0);
+    let mut fences = 0;
+    for (i, line) in lines.iter().enumerate() {
+        if line.trim_start().starts_with("```") {
+            fences += 1;
+            continue;
+        }
+        // Inside fenced code.
+        if fences % 2 == 1 {
+            continue;
+        }
+        if let Some(level) = heading_level(line) {
+            // A `#` comment in a script has its code right above or below.
+            let above = i == 0 || lines[i - 1].is_empty();
+            let next = lines.get(i + 1).copied().unwrap_or("");
+            if above && (next.is_empty() || (level > 1 && is_list_item(next))) {
+                headings += 1;
+                subheadings += usize::from(level > 1);
+            }
+        } else if is_list_item(line) {
+            items += 1;
+        }
+        links += usize::from(has_link(line));
+    }
+    fences >= 2
+        || (headings >= 2 && subheadings > 0)
+        || (headings > 0 && (items >= 2 || links > 0))
+        || (items > 0 && links > 0)
+}
+
 /// Some lines are indented with tabs and others with spaces.
 pub fn has_mixed_indentation(text: &str) -> bool {
     let mut tabs = 0;
@@ -381,6 +542,97 @@ mod tests {
             ..facts()
         };
         assert_eq!(detect(csv, &f, &[]), Some(Kind::Csv));
+    }
+
+    /// The language of a text pasted whole.
+    fn pasted(text: &str) -> Option<&'static str> {
+        pasted_language(text, text.len())
+    }
+
+    #[test]
+    fn pasted_prose_and_code_stay_plain_text() {
+        for text in [
+            "",
+            "Just one line of prose, with a comma: and a colon.",
+            "Dear Ada,\n\nThank you for the notes.\nSee you on Monday.\n",
+            "Paris, France\nRome, Italy\nBerlin, Germany\n",
+            "apples,\npears,\nplums,\n",
+            "- milk\n- eggs\n- bread\n",
+            "From: ada@example.com\nTo: bob@example.com\nSubject: Notes\n",
+            "[1]",
+            "[see below]",
+            "{}",
+            "<ada@example.com>",
+            "let a = 1;\nlet b = 2;\nlet c = 3;\n",
+            "call(a, b);\ncall(c, d);\ncall(e, f);\n",
+            "\tone\n\ttwo\n\tthree\n",
+            "# A service\nname: web\nports:\n  - 80\n  - 443\n",
+            "#!/bin/sh\n# Build it\nmake\n\n# Install it\nmake install\n",
+            "/**\n * Runs [it](x).\n * Twice.\n */\n",
+            "- handlers[name](event)\n",
+        ] {
+            assert_eq!(pasted(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn pasted_json_and_xml_are_found() {
+        assert_eq!(pasted("{\"a\": 1}"), Some("JSON"));
+        assert_eq!(pasted("\n[1, 2, 3]\n"), Some("JSON"));
+        assert_eq!(pasted("{\"a\": 1"), None);
+        assert_eq!(pasted("<note><to>Ada</to></note>"), Some("XML"));
+        assert_eq!(pasted("<?xml version=\"1.0\"?>\n<a/>\n"), Some("XML"));
+        assert_eq!(pasted("<note><to>Ada</note>"), None);
+        // HTML can be well-formed too.
+        assert_eq!(pasted("<div><p>Hello</p></div>"), None);
+        assert_eq!(pasted("<!DOCTYPE html>\n<html></html>"), None);
+        // The start of a big text.
+        let big = minified_json(200 * 1024);
+        assert_eq!(pasted_language(scan_part(&big), big.len()), Some("JSON"));
+        let items = "<b>1</b>".repeat(20_000);
+        let big = format!("<?xml version=\"1.0\"?><a>{items}</a>");
+        assert_eq!(pasted_language(scan_part(&big), big.len()), Some("XML"));
+    }
+
+    #[test]
+    fn one_line_json_and_xml_are_formatted() {
+        let json = minified_json(4000);
+        assert_eq!(minified_language(&json, json.len()), Some("JSON"));
+        assert_eq!(minified_language("{\"a\": 1}", 8), None);
+        let items = "<item><name>Thing</name></item>".repeat(40);
+        let xml = format!("<root>{items}</root>");
+        assert_eq!(minified_language(&xml, xml.len()), Some("XML"));
+        let html = format!("<div>{items}</div>");
+        assert_eq!(minified_language(&html, html.len()), None);
+    }
+
+    #[test]
+    fn pasted_tables_are_found() {
+        let csv = "name,role,id\nAda,admin,1\nBob,dev,2\n";
+        assert_eq!(pasted(csv), Some("CSV"));
+        assert_eq!(pasted(&csv.replace(',', ";")), Some("CSV"));
+        assert_eq!(pasted(&csv.replace(',', "\t")), Some("TSV"));
+        assert_eq!(pasted("name,note\nAda,\"one, two\"\nBob,x\n"), Some("CSV"));
+        // Two lines could be anything.
+        assert_eq!(pasted("a,b\n1,2\n"), None);
+        // A big text is cut in the middle of a line.
+        let big = csv.repeat(4000);
+        assert_eq!(pasted_language(scan_part(&big), big.len()), Some("CSV"));
+    }
+
+    #[test]
+    fn pasted_markdown_is_found() {
+        for text in [
+            "# Title\n\nSome text.\n\n## Part\n\nMore text.\n",
+            "# Title\n\n- one\n- two\n",
+            "## Changes\n- one\n- two\n",
+            "Run this:\n\n```sh\n# make\nmake\n```\n",
+            "- See [the manual](https://example.com)\n- Try it\n",
+            "# Title\n\nSee [the manual](https://example.com).\n",
+        ] {
+            assert_eq!(pasted(text), Some("Markdown"), "{text:?}");
+        }
+        assert_eq!(pasted("# Title\n\nSome text.\n"), None);
     }
 
     #[test]

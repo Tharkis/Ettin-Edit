@@ -147,7 +147,7 @@ fn looks_like_yaml(text: &str) -> bool {
 }
 
 /// Separators counted outside double quotes on one line.
-fn separators(line: &str, sep: char) -> usize {
+pub(crate) fn separators(line: &str, sep: char) -> usize {
     let mut quoted = false;
     let mut count = 0;
     for c in line.chars() {

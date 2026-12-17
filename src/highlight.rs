@@ -86,6 +86,14 @@ const BUILTIN_SYNTAXES: &[(&str, &str)] = &[
         "hcl.sublime-syntax",
         include_str!("../assets/syntaxes/hcl.sublime-syntax"),
     ),
+    (
+        "csv.sublime-syntax",
+        include_str!("../assets/syntaxes/csv.sublime-syntax"),
+    ),
+    (
+        "tsv.sublime-syntax",
+        include_str!("../assets/syntaxes/tsv.sublime-syntax"),
+    ),
 ];
 
 /// The TypeScript grammar's JSX hook; the TSX grammar replaces it with real tags.
@@ -471,6 +479,9 @@ pub(crate) mod tests {
             ("schema.graphql", "GraphQL"),
             ("main.tf", "Terraform (HCL)"),
             ("vars.tfvars", "Terraform (HCL)"),
+            ("orders.csv", "CSV"),
+            ("ORDERS.CSV", "CSV"),
+            ("orders.tsv", "TSV"),
         ];
         for (file, want) in cases {
             assert_eq!(h.detect(Some(Path::new(file)), ""), want, "{file}");
@@ -511,6 +522,8 @@ pub(crate) mod tests {
             "Protocol Buffers",
             "GraphQL",
             "Terraform (HCL)",
+            "CSV",
+            "TSV",
         ];
         for name in want {
             assert!(names.iter().any(|n| n == name), "missing {name}");
@@ -816,6 +829,22 @@ pub(crate) mod tests {
         assert_scope(h, t, src, "true", "constant.language");
         assert_scope(h, t, src, "prod\n", "string.unquoted.heredoc");
         assert_scope(h, t, src, "length", "support.function");
+    }
+
+    #[test]
+    fn csv_and_tsv() {
+        let h = shared();
+        let src = "id,name,ok\n1,\"Ada, \"\"A\"\"\",true\n2.5,Bo,false\n";
+        assert_scope(h, "CSV", src, ",", "punctuation.separator");
+        assert_scope(h, "CSV", src, "Ada, ", "string.quoted.double");
+        assert_scope(h, "CSV", src, "\"\"", "constant.character.escape");
+        assert_scope(h, "CSV", src, "1", "constant.numeric");
+        assert_scope(h, "CSV", src, "2.5", "constant.numeric");
+        assert_scope(h, "CSV", src, "true", "constant.language");
+        let src = "id\tname\n1\t\"a\tb\"\n";
+        assert_scope(h, "TSV", src, "\t", "punctuation.separator");
+        assert_scope(h, "TSV", src, "a\tb", "string.quoted.double");
+        assert_scope(h, "TSV", src, "1", "constant.numeric");
     }
 
     #[test]

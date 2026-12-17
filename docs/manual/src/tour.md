@@ -102,7 +102,9 @@ can be turned on and off in the **View** menu.
 
 ## Panels
 
-Panels open beside the text and stay until you close them:
+Panels open beside the text and stay until you close them. The JSON tree and
+the Markdown Preview also
+[open by themselves](view.md#viewers-that-open-by-themselves) for their files.
 
 | Panel | Where | Opens with |
 | --- | --- | --- |
@@ -121,7 +123,8 @@ Drag the edge of a panel to resize it.
 
 On the left:
 
-- **The language**, such as *Rust* or *Plain Text*. Click it to choose another.
+- **The language**, such as *Rust* or *Plain Text*. Click it to choose another,
+  or to [pin](languages.md#pinned-languages) the ones you use most.
 - **length** (characters) and **lines** in the document.
 - In XML files, **the XPath** of the element at the caret. Click it to copy it.
 - **● Recording macro** while a [macro](macros.md) is being recorded.

@@ -95,7 +95,7 @@ impl Notice {
 // JSON tree
 
 /// Documents bigger than this aren't shown as a tree.
-const TREE_MAX_BYTES: usize = 32 << 20;
+pub const TREE_MAX_BYTES: usize = 32 << 20;
 /// While typing, the tree is rebuilt at most this often (seconds).
 const TREE_REBUILD_DELAY: f64 = 0.3;
 const MAX_FILTER_ROWS: usize = 5000;

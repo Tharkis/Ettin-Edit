@@ -105,7 +105,6 @@ switching doesn't lose them.
 | Toggle Block Comment | <kbd>Ctrl+Shift+Q</kbd> | <kbd>Alt+Shift+A</kbd> |
 | Insert Blank Line Below / Above | <kbd>Ctrl+Alt+Shift+Enter</kbd> / <kbd>Ctrl+Alt+Enter</kbd> | <kbd>Ctrl+Enter</kbd> / <kbd>Ctrl+Shift+Enter</kbd> |
 | Fold / Unfold Current Level | <kbd>Ctrl+Alt+F</kbd> / <kbd>Ctrl+Alt+Shift+F</kbd> | <kbd>Ctrl+Shift+[</kbd> / <kbd>Ctrl+Shift+]</kbd> |
-| Markdown Preview | <kbd>Ctrl+Shift+M</kbd> | <kbd>Ctrl+Shift+V</kbd> |
 | Folder Panel | none | <kbd>Ctrl+B</kbd> |
 
 VS Code style also keeps <kbd>Ctrl+Alt+S</kbd> for Save All, next to the
@@ -189,6 +188,7 @@ runs on Linux and Windows only.
 | Focus Other View | <kbd>F8</kbd> |
 | Hex View | <kbd>Ctrl+Alt+Shift+H</kbd> |
 | Markdown Preview | <kbd>Ctrl+Shift+M</kbd> |
+| Toggle Viewer | <kbd>Ctrl+Alt+W</kbd> |
 | Folding > Fold All | <kbd>Alt+0</kbd> |
 | Folding > Unfold All | <kbd>Alt+Shift+0</kbd> |
 | Folding > Fold Current Level | <kbd>Ctrl+Alt+F</kbd> |

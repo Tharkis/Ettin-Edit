@@ -68,6 +68,19 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="2.9.0" date="2026-12-17">
+      <description>
+        <p>Viewers that open by themselves, and languages within reach.</p>
+        <ul>
+          <li>Markdown Preview, the JSON Tree and the table view open by themselves for Markdown, JSON and CSV or TSV tabs, and close on tabs they don't suit; each can be switched off in Preferences</li>
+          <li>Toggle Viewer (Ctrl+Alt+W) opens or closes the viewer for the tab's language</li>
+          <li>Text pasted into an empty tab gets its language, and JSON or XML on one line is formatted</li>
+          <li>Formatting JSON or XML sets the tab's language, and Show as Table is in the View and right-click menus</li>
+          <li>Pinned and recent languages at the top of the language lists, and a language of your choice for new tabs</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.9.0</url>
+    </release>
     <release version="2.8.3" date="2026-12-16">
       <description>
         <p>A Windows Explorer menu entry, menus that follow the pointer, and an AppImage that runs on more Linux systems.</p>

@@ -8,6 +8,7 @@ use super::EttinApp;
 use crate::actions::{self, Action};
 use crate::editor::lines::SortKind;
 use crate::menu::{self, MenuEntry};
+use crate::table_ui::TableCmd;
 use crate::tools::convert::DataFormat;
 use crate::tools::json::JsonOp;
 use crate::tools::xml::XmlOp;
@@ -262,7 +263,7 @@ pub(super) fn tools_entries(
 /// `workbook` when it can't show text.
 pub(super) fn table_entries(m: &mut MenuModel, shown: bool, workbook: bool) -> Vec<MenuEntry> {
     use crate::table::steps::TextOp;
-    use crate::table_ui::TableCmd::{self, *};
+    use crate::table_ui::TableCmd::*;
     let item = |m: &mut MenuModel, cmd: TableCmd, dots: bool, enabled: bool| {
         let label = if dots {
             format!("{}…", cmd.label())
@@ -349,6 +350,12 @@ impl EttinApp {
             entries.push(MenuEntry::Separator);
             entries.extend(section);
         }
+        // Only text tabs have this menu, and any text can be a table.
+        entries.push(MenuEntry::Separator);
+        entries.push(m.item(
+            &TableCmd::ShowAsTable.label(),
+            Action::Table(TableCmd::ShowAsTable),
+        ));
         // Plugin transforms made for this tab's language.
         let language = doc.map(|d| d.syntax.as_str()).unwrap_or_default();
         let suited: Vec<MenuEntry> = self

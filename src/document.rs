@@ -108,6 +108,8 @@ pub struct Document {
     pub editor: Editor,
     /// Name of the syntect syntax used for highlighting.
     pub syntax: String,
+    /// The user picked the language, so a paste doesn't change it.
+    pub language_chosen: bool,
     pub line_ending: LineEnding,
     pub encoding: TextEncoding,
     /// Set when the file contained bytes that could not be decoded.
@@ -158,6 +160,7 @@ impl Document {
             path: None,
             editor: Editor::new(""),
             syntax: "Plain Text".to_owned(),
+            language_chosen: false,
             line_ending: LineEnding::platform_default(),
             encoding: TextEncoding::default(),
             lossy: false,

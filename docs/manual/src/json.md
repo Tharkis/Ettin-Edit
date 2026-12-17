@@ -27,6 +27,14 @@ so in the notice. The JavaScript formatter understands modern syntax:
 template strings, regular expression literals, arrow functions, classes,
 `switch` and `case`, and comments, which it keeps.
 
+Formatting or minifying a whole tab of JSON also sets the tab's language to
+JSON, so text you pasted into a new tab is coloured, and the JSON tree opens
+for it. Formatting a selection leaves the language alone.
+
+JSON on one long line is formatted by itself when you paste it into an empty
+tab; <kbd>Ctrl+Z</kbd> gives the line back. See
+[Pasted text](languages.md#pasted-text).
+
 ## Checking and sorting
 
 - **Validate JSON** checks that the text is valid JSON and points at the first
@@ -37,7 +45,9 @@ template strings, regular expression literals, arrow functions, classes,
 ## The JSON tree
 
 **JSON Tree** (<kbd>Ctrl+Alt+J</kbd>) opens a panel on the right showing the
-current document as a tree of objects, arrays and values.
+current document as a tree of objects, arrays and values. It opens by itself
+for JSON files; see
+[Viewers that open by themselves](view.md#viewers-that-open-by-themselves).
 
 - The tree updates as you type and opens at the caret's position.
 - Click a node to jump to it in the text.
