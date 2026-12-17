@@ -49,6 +49,8 @@ pub enum Action {
     ToggleCurrentLine,
     SetTheme(String),
     SetLanguage(String),
+    /// Keep a language at the top of the language lists, or stop.
+    TogglePinLanguage(String),
     SetLineEnding(crate::document::LineEnding),
     OpenThemesFolder,
     /// Reads the themes folder again, so edited themes take effect.
@@ -286,6 +288,9 @@ pub enum Action {
     ToggleCharPanel,
     /// View > Markdown Preview: the active Markdown tab, rendered, beside it.
     ToggleMarkdownPreview,
+    /// Open or close the viewer that suits the active tab's language:
+    /// Markdown Preview, the JSON Tree or the table view.
+    ToggleViewer,
     // Toolbar
     CustomiseToolbar,
     /// Show or hide the whole toolbar.
@@ -580,16 +585,33 @@ pub fn chord_label(ctx: &egui::Context, action: &Action) -> Option<String> {
 /// puts the ones with more modifiers first (see [`shortcuts`]).
 pub fn apply_overrides(list: &mut Vec<(KeyboardShortcut, Action)>) {
     let overrides = OVERRIDES.read().unwrap_or_else(|e| e.into_inner());
+    override_with(list, &overrides);
+}
+
+/// [`apply_overrides`] with the given changes. Keys the user gave to one
+/// command aren't another's default any more, so a default that is new in
+/// this version doesn't take them.
+fn override_with(
+    list: &mut Vec<(KeyboardShortcut, Action)>,
+    overrides: &[(Action, Vec<KeyboardShortcut>)],
+) {
+    use crate::plugins::shortcut;
     if overrides.is_empty() {
         return;
     }
-    list.retain(|(_, a)| !overrides.iter().any(|(o, _)| o == a));
-    for (action, shortcuts) in overrides.iter() {
+    let changed = |a: &Action| overrides.iter().any(|(o, _)| o == a);
+    let given = |s: &KeyboardShortcut| {
+        overrides
+            .iter()
+            .any(|(_, keys)| keys.iter().any(|k| shortcut::same(k, s)))
+    };
+    list.retain(|(s, a)| !changed(a) && !given(s));
+    for (action, shortcuts) in overrides {
         for s in shortcuts {
             list.push((*s, action.clone()));
         }
     }
-    list.sort_by_key(|(s, _)| std::cmp::Reverse(crate::plugins::shortcut::modifier_count(s)));
+    list.sort_by_key(|(s, _)| std::cmp::Reverse(shortcut::modifier_count(s)));
 }
 
 /// The shortcut shown for a command whose default is `default` (a plugin's),
@@ -673,7 +695,6 @@ pub fn vs_code_changes() -> Vec<(Action, Vec<KeyboardShortcut>)> {
         (Action::InsertBlankAbove, vec![s(CMD_SHIFT, Key::Enter)]),
         (Action::FoldCurrent, vec![s(CMD_SHIFT, Key::OpenBracket)]),
         (Action::UnfoldCurrent, vec![s(CMD_SHIFT, Key::CloseBracket)]),
-        (Action::ToggleMarkdownPreview, vec![s(CMD_SHIFT, Key::V)]),
         (Action::ToggleFolderPanel, vec![s(CMD, Key::B)]),
     ]
 }
@@ -712,6 +733,7 @@ fn ettin_shortcuts() -> Vec<(KeyboardShortcut, Action)> {
         (s(CMD, Key::Comma), Action::Preferences),
         (s(CMD, Key::F1), Action::CollapseToolbar),
         (s(CMD_SHIFT, Key::M), Action::ToggleMarkdownPreview),
+        (s(CMD_ALT, Key::W), Action::ToggleViewer),
         (s(CMD, Key::M), Action::ToggleMenuBar),
         (s(SHIFT, Key::F1), Action::UserManual),
         (s(NONE, Key::F1), Action::CommandPalette),
@@ -939,6 +961,42 @@ mod tests {
             find(Keymap::VsCode, &Action::Find),
             find(Keymap::Ettin, &Action::Find)
         );
+    }
+
+    /// 2.9 gave Ctrl+Alt+W to Toggle Viewer in both keymaps (winit turns
+    /// any Ctrl+V into a paste, so VS Code's Ctrl+Shift+V for Markdown
+    /// Preview never arrived; it has Ctrl+Shift+M in both now).
+    #[test]
+    fn toggle_viewer_has_ctrl_alt_w() {
+        let w = KeyboardShortcut::new(CMD_ALT, Key::W);
+        let m = KeyboardShortcut::new(CMD_SHIFT, Key::M);
+        for keymap in [Keymap::Ettin, Keymap::VsCode] {
+            let list = preset_shortcuts(keymap);
+            assert!(list.contains(&(w, Action::ToggleViewer)));
+            assert!(list.contains(&(m, Action::ToggleMarkdownPreview)));
+        }
+    }
+
+    #[test]
+    fn saved_shortcuts_win_over_new_defaults() {
+        let saved = BTreeMap::from([(
+            command_key(&Action::ToggleMarkdownPreview),
+            vec!["Ctrl+Alt+W".to_owned(), "F9".to_owned()],
+        )]);
+        let (overrides, _, errors) = parse_overrides(&saved);
+        assert!(errors.is_empty(), "{errors:?}");
+        let mut list = preset_shortcuts(Keymap::Ettin);
+        override_with(&mut list, &overrides);
+        let w = KeyboardShortcut::new(CMD_ALT, Key::W);
+        let uses: Vec<&Action> = list
+            .iter()
+            .filter(|(s, _)| crate::plugins::shortcut::same(s, &w))
+            .map(|(_, a)| a)
+            .collect();
+        assert_eq!(uses, [&Action::ToggleMarkdownPreview]);
+        assert!(!list.iter().any(|(_, a)| *a == Action::ToggleViewer));
+        // The other defaults stay.
+        assert!(list.iter().any(|(_, a)| *a == Action::Find));
     }
 
     /// 2.0.1 renamed Pretty Print to Format XML; the command's id stays the

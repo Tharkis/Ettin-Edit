@@ -4,13 +4,16 @@
 use egui::{Align, Frame, Id, Layout, Margin, RichText, Ui};
 
 use super::EttinApp;
+use super::convert::READ_NOW_CHARS;
 use crate::actions::Action;
 use crate::document::LineEnding;
+use crate::highlight::PLAIN_TEXT;
 use crate::suggest::{self, Facts, Kind};
-use crate::tools::json::JsonOp;
+use crate::tools::json::{self, JsonOp};
+use crate::tools::keep_final_newline;
 use crate::tools::mime::MimeOp;
 use crate::tools::transform::TransformOp;
-use crate::tools::xml::XmlOp;
+use crate::tools::xml::{self, XmlOp};
 
 /// A suggestion shown for a tab.
 pub(crate) struct Suggestion {
@@ -83,14 +86,85 @@ impl EttinApp {
         }
     }
 
-    /// After a paste of more than 1 KB into the active tab, looks again.
-    pub(super) fn check_paste(&mut self) {
+    /// After a paste into the active tab. One into an empty tab can set the
+    /// language and is formatted if it's on one long line; after one of more
+    /// than 1 KB, looks for something to suggest again.
+    pub(super) fn check_paste(&mut self, ctx: &egui::Context) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
         let pasted = std::mem::take(&mut doc.editor.pasted);
+        let into_empty = doc.editor.pasted_into_empty.take();
+        if into_empty == Some(doc.editor.buffer.version()) {
+            let undecided = self.language_undecided(self.active);
+            if undecided && self.settings.detect_pasted_language {
+                self.detect_pasted_language(self.active);
+            }
+            self.format_pasted(ctx, self.active, undecided);
+            // The viewer that suits the text now opens on the next frame.
+            self.autoview.look_again();
+            ctx.request_repaint();
+        }
         if pasted > suggest::PASTE_BYTES {
             self.check_suggestions(self.active);
+        }
+    }
+
+    /// Whether nothing chose the language of tab `index`: not the user, and
+    /// not a file's name. It is Plain Text or the one new tabs start in.
+    fn language_undecided(&self, index: usize) -> bool {
+        let doc = &self.docs[index];
+        let start = self.settings.new_tab_language(&self.languages);
+        !doc.language_chosen
+            && doc.path.is_none()
+            && (doc.syntax == PLAIN_TEXT || doc.syntax == start)
+    }
+
+    /// Sets the language of tab `index` from the text just pasted into it.
+    fn detect_pasted_language(&mut self, index: usize) {
+        let rope = self.docs[index].editor.buffer.rope();
+        let full = rope.len_bytes();
+        let end = rope.byte_to_char(full.min(suggest::SCAN_BYTES));
+        let text = rope.slice(..end).to_string();
+        if let Some(language) = suggest::pasted_language(suggest::scan_part(&text), full)
+            && self.languages.iter().any(|l| l == language)
+        {
+            self.docs[index].syntax = language.to_owned();
+            self.remember_language(language);
+        }
+    }
+
+    /// Formats the JSON or XML just pasted into tab `index` when it's on one
+    /// long line, like JSON Format and XML Pretty Print. It is its own undo
+    /// step, so undoing it gives the pasted line back. A tab whose language
+    /// was chosen as something else (not `undecided`) is left alone.
+    fn format_pasted(&mut self, ctx: &egui::Context, index: usize, undecided: bool) {
+        // Playing a macro doesn't format, so recording one doesn't either.
+        if !self.settings.format_pasted || self.recorder.is_recording() {
+            return;
+        }
+        let doc = &self.docs[index];
+        let len = doc.editor.buffer.len_chars();
+        if len > READ_NOW_CHARS {
+            return;
+        }
+        let text = doc.editor.buffer.text();
+        let found = suggest::minified_language(suggest::scan_part(&text), text.len());
+        let Some(language) = found.filter(|l| undecided || doc.syntax == *l) else {
+            return;
+        };
+        let unit = self.format_unit(index);
+        let formatted = if language == "JSON" {
+            json::format(&text, &unit)
+        } else {
+            xml::pretty_print(&text, &unit, false)
+        };
+        // Text that can't be read stays as it was pasted.
+        if let Ok(new) = formatted {
+            let edit = (0..len, keep_final_newline(&text, new));
+            self.docs[index]
+                .editor
+                .replace_ranges(ctx, vec![edit], false);
         }
     }
 

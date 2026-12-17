@@ -118,6 +118,14 @@ impl EttinApp {
             ));
         }
         let language = t!("menu-language");
+        for l in self.pinned_languages() {
+            let path = format!("{language} › {} › {l}", t!("toolbar-pinned-languages"));
+            list.push((Action::SetLanguage(l), path));
+        }
+        for l in self.recent_languages() {
+            let path = format!("{language} › {} › {l}", t!("recent"));
+            list.push((Action::SetLanguage(l), path));
+        }
         for l in &self.languages {
             let path = if l == PLAIN_TEXT {
                 format!("{language} › {l}")
@@ -255,6 +263,10 @@ impl EttinApp {
             Action::ToggleCharPanel => on(s.char_panel),
             Action::ToggleHexView => on(self.hex_shown()),
             Action::ToggleMarkdownPreview => on(self.markdown_preview.shown),
+            Action::ToggleViewer => match self.suited_viewer_open() {
+                Some(open) => on(open),
+                None => (false, None),
+            },
             Action::ToggleIndentGuides => on(s.indent_guides),
             Action::ToggleEdge => on(s.show_edge),
             Action::ToggleFunctionList => on(s.function_list),
@@ -337,10 +349,13 @@ impl EttinApp {
                                 .map(|(s, _)| *s)
                         })
                         .map(|s| ctx.format_shortcut(&s));
-                    let tooltip = match &shortcut {
+                    let mut tooltip = match &shortcut {
                         Some(s) => format!("{} ({s})", entry.path),
                         None => entry.path.clone(),
                     };
+                    if *action == Action::ToggleViewer && !enabled {
+                        tooltip = format!("{tooltip}\n{}", t!("toggle-viewer-none"));
+                    }
                     let icon = match item.icon.as_deref().and_then(ribbon::glyph) {
                         Some(g) => IconImage::Glyph(g),
                         None => entry.icon.clone(),

@@ -270,6 +270,7 @@ fn fixed_commands() -> Vec<(&'static [&'static str], Action)> {
         (&["menu-view", "character-panel"], ToggleCharPanel),
         (&["menu-view", "hex-view"], ToggleHexView),
         (&["menu-view", "markdown-preview"], ToggleMarkdownPreview),
+        (&["menu-view", "toggle-viewer"], ToggleViewer),
         (&["menu-view", "folder-as-workspace"], ToggleFolderPanel),
         (
             &["menu-view", "distraction-free-mode"],

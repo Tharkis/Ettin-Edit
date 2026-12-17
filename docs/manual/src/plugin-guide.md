@@ -775,6 +775,7 @@ commands when it is built.
 | View › Character Panel | `ToggleCharPanel` |
 | View › Hex View | `ToggleHexView` |
 | View › Markdown Preview | `ToggleMarkdownPreview` |
+| View › Toggle Viewer | `ToggleViewer` |
 | View › Folder as Workspace | `ToggleFolderPanel` |
 | View › Distraction-Free Mode | `ToggleDistractionFree` |
 | View › Tab List… | `TabList` |

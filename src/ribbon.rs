@@ -129,7 +129,7 @@ fn version() -> u32 {
 
 /// The layout version this build writes. Layouts saved by older versions get
 /// the default groups added since then (see [`Layout::upgrade`]).
-pub const LAYOUT_VERSION: u32 = 7;
+pub const LAYOUT_VERSION: u32 = 8;
 
 pub const FILE_NAME: &str = "toolbar.json";
 
@@ -236,6 +236,14 @@ impl Layout {
                 "toolbar-tab-view",
                 "toolbar-group-panels",
                 &Action::ToggleMarkdownPreview,
+            );
+        }
+        if self.version < 8 {
+            // 8 (Ettin Edit 2.9): Toggle Viewer, after Markdown Preview.
+            added |= self.add_default_item(
+                "toolbar-tab-view",
+                "toolbar-group-panels",
+                &Action::ToggleViewer,
             );
         }
         self.version = self.version.max(LAYOUT_VERSION);
@@ -723,6 +731,7 @@ impl Default for Layout {
                                 (ToggleCharPanel, S),
                                 (ToggleHexView, S),
                                 (ToggleMarkdownPreview, S),
+                                (ToggleViewer, S),
                             ],
                         ),
                         group(
@@ -919,7 +928,7 @@ pub fn default_icon(action: &Action) -> &'static str {
         OpenContainingFolder => ph::FOLDER_NOTCH_OPEN,
         OpenTerminalHere => ph::TERMINAL_WINDOW,
         Summary => ph::INFO,
-        TogglePin(_) => ph::PUSH_PIN,
+        TogglePin(_) | TogglePinLanguage(_) => ph::PUSH_PIN,
         ConvertEncoding(_) | ReopenWithEncoding(_) => ph::TRANSLATE,
         Find | FindAllInDoc => ph::MAGNIFYING_GLASS,
         Replace | ReplaceOne | ReplaceAll => ph::SWAP,
@@ -1055,6 +1064,7 @@ pub fn default_icon(action: &Action) -> &'static str {
         PluginCommand { .. } | PluginTransform { .. } => PLUGIN_ICON,
         NewPlugin => ph::FILE_PLUS,
         ToggleMarkdownPreview => ph::MARKDOWN_LOGO,
+        ToggleViewer => ph::SIDEBAR_SIMPLE,
         ManagePlugins | ReloadPlugins | InstallSamplePlugins => ph::PUZZLE_PIECE,
         ShowPluginLog => ph::SCROLL,
         OpenPluginsFolder => ph::FOLDER_OPEN,
@@ -1227,18 +1237,33 @@ mod tests {
         assert!(!old.upgrade());
     }
 
+    /// The default layout of an older version, without the buttons in `new`.
+    fn layout_without(version: u32, new: &[Action]) -> Layout {
+        let mut layout = Layout::default();
+        for g in layout.tabs.iter_mut().flat_map(|t| t.groups.iter_mut()) {
+            g.items
+                .retain(|i| i.action().is_none_or(|a| !new.contains(&a)));
+        }
+        layout.version = version;
+        layout
+    }
+
     #[test]
     fn a_2_2_toolbar_gets_the_markdown_preview_button() {
-        let preview = Action::ToggleMarkdownPreview;
-        let mut old = Layout::default();
-        for g in old.tabs.iter_mut().flat_map(|t| t.groups.iter_mut()) {
-            g.items.retain(|i| i.action() != Some(preview.clone()));
-        }
-        old.version = 6;
+        let mut old = layout_without(6, &[Action::ToggleMarkdownPreview, Action::ToggleViewer]);
         assert!(old.upgrade());
         assert_eq!(old, Layout::default());
         // Once there, or removed after, it isn't added again.
         assert!(!old.upgrade());
+    }
+
+    #[test]
+    fn a_2_8_toolbar_gets_the_toggle_viewer_button() {
+        let mut old = layout_without(7, &[Action::ToggleViewer]);
+        assert!(old.upgrade());
+        assert_eq!(old, Layout::default());
+        let mut removed = layout_without(LAYOUT_VERSION, &[Action::ToggleViewer]);
+        assert!(!removed.upgrade());
     }
 
     #[test]

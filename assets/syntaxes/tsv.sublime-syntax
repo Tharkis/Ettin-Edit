@@ -1,0 +1,27 @@
+%YAML 1.2
+---
+# Grammar for tab-separated values, written for Ettin Edit.
+name: TSV
+file_extensions: [tsv, tab]
+scope: text.tsv
+
+contexts:
+  main:
+    - match: '\t'
+      scope: punctuation.separator.tsv
+    - match: '(?:^|(?<=\t))"'
+      scope: punctuation.definition.string.begin.tsv
+      push: quoted
+    - match: '(?:^|(?<=\t))[+-]?\d+(?:\.\d+)?(?=\t|$)'
+      scope: constant.numeric.tsv
+    - match: '(?i)(?:^|(?<=\t))(?:true|false|null)(?=\t|$)'
+      scope: constant.language.tsv
+
+  # A quoted field may hold tabs and line breaks; "" is a quote.
+  quoted:
+    - meta_scope: string.quoted.double.tsv
+    - match: '""'
+      scope: constant.character.escape.tsv
+    - match: '"'
+      scope: punctuation.definition.string.end.tsv
+      pop: true

@@ -15,7 +15,7 @@ use crate::text_tools_ui::Notice;
 pub(super) const OWNER: &str = "";
 const PANEL: &str = "markdown-preview";
 /// Bigger tabs aren't previewed, so typing stays smooth.
-const MAX_CHARS: usize = 2_000_000;
+pub(super) const MAX_CHARS: usize = 2_000_000;
 /// Wait this long after typing before updating.
 const DELAY: f64 = 0.3;
 const EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mdx"];

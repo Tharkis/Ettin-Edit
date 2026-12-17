@@ -500,7 +500,6 @@ fn is_identifier(s: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }
 
-#[cfg(test)]
 pub fn format(text: &str, indent: &str) -> ToolResult {
     Ok(parse(text)?.write(text, Some(indent), false))
 }

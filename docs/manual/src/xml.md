@@ -17,6 +17,13 @@ selection or on the whole document, as one undo step.
 Text inside elements, comments, CDATA sections and processing instructions
 is kept as it is.
 
+Format XML on a whole tab also sets the tab's language to XML, unless it's
+HTML. Formatting a selection leaves the language alone.
+
+XML on one long line is formatted by itself when you paste it into an empty
+tab; <kbd>Ctrl+Z</kbd> gives the line back. See
+[Pasted text](languages.md#pasted-text).
+
 ## Checking XML
 
 - **Check XML Syntax** (<kbd>Ctrl+Alt+Shift+M</kbd>) checks that the document is

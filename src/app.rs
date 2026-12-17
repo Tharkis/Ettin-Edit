@@ -1,5 +1,6 @@
 //! The Ettin Edit window: menu bar, tab strip, editor and status bar.
 
+mod autoview;
 mod commands;
 mod compare;
 mod convert;
@@ -111,6 +112,8 @@ pub struct EttinApp {
     plugin_job: Option<plugin_transforms::PluginJob>,
     plugin_dialog: crate::plugin_transform_ui::PluginTransformDialog,
     markdown_preview: markdown_preview::MarkdownPreview,
+    /// The viewers that opened by themselves.
+    autoview: autoview::AutoView,
     /// Where the transform about to run sends its result (set by the
     /// Transform dialogs; anything else replaces the text).
     transform_dest: crate::transform_ui::Dest,
@@ -357,6 +360,7 @@ impl EttinApp {
             plugin_job: None,
             plugin_dialog: Default::default(),
             markdown_preview: Default::default(),
+            autoview: Default::default(),
             transform_dest: Default::default(),
             suggestions: HashMap::new(),
             tour: None,
@@ -536,9 +540,7 @@ impl EttinApp {
         if let Some(enc) = TextEncoding::from_name(&s.new_encoding) {
             doc.encoding = enc;
         }
-        if self.languages.contains(&s.new_language) {
-            doc.syntax = s.new_language.clone();
-        }
+        doc.syntax = s.new_tab_language(&self.languages).to_owned();
         self.add_doc(doc);
     }
 
@@ -726,6 +728,7 @@ impl EttinApp {
             let doc = self.docs.remove(i);
             self.hex_views.remove(&doc.id);
             self.tables.remove(&doc.id);
+            self.autoview.forget(doc.id);
             if let Some(backup) = doc.backup {
                 let _ = std::fs::remove_file(backup);
             }
@@ -1348,9 +1351,12 @@ impl EttinApp {
             }
             Action::SetLanguage(name) => {
                 if let Some(doc) = self.docs.get_mut(self.active) {
-                    doc.syntax = name;
+                    doc.syntax = name.clone();
+                    doc.language_chosen = true;
+                    self.remember_language(&name);
                 }
             }
+            Action::TogglePinLanguage(name) => self.toggle_pin_language(&name),
             Action::SetLineEnding(le) => {
                 if let Some(doc) = self.docs.get_mut(self.active) {
                     doc.set_line_ending(le);
@@ -1763,6 +1769,7 @@ impl EttinApp {
             Action::ToggleColumnMode => self.column_mode = !self.column_mode,
             Action::ToggleCharPanel => self.settings.char_panel = !self.settings.char_panel,
             Action::ToggleMarkdownPreview => self.toggle_markdown_preview(),
+            Action::ToggleViewer => self.toggle_viewer(),
             Action::ToggleHexView => {
                 let doc = &mut self.docs[self.active];
                 if doc.binary.is_some() {
@@ -1959,6 +1966,10 @@ impl EttinApp {
                     self.run(ctx, Action::ReplaceAll);
                 }
             }
+        }
+        // A macro does what was recorded, and nothing more after a paste.
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            doc.editor.pasted_into_empty = None;
         }
     }
 
@@ -2226,6 +2237,7 @@ impl EttinApp {
         };
         if let Some(i) = index {
             self.select(i);
+            self.show_text_at(i);
             self.docs[i].editor.select_at(jump.line, jump.col, jump.len);
         }
     }
@@ -2511,6 +2523,21 @@ impl EttinApp {
         }
     }
 
+    /// View > Toggle Viewer, greyed out for languages without a viewer.
+    fn viewer_item(&mut self, ui: &mut Ui) {
+        let open = self.suited_viewer_open();
+        let mut button = egui::Button::new(t!("toggle-viewer")).selected(open == Some(true));
+        if let Some(sc) = actions::shortcut_label(ui.ctx(), &Action::ToggleViewer) {
+            button = button.shortcut_text(sc);
+        }
+        let response = ui
+            .add_enabled(open.is_some(), button)
+            .on_disabled_hover_text(t!("toggle-viewer-none"));
+        if response.clicked() {
+            self.pending.push(Action::ToggleViewer);
+        }
+    }
+
     /// The app icon as a texture, loaded the first time it is drawn.
     fn app_icon(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
         self.app_icon
@@ -2700,6 +2727,20 @@ impl EttinApp {
                     self.markdown_preview.shown,
                     Action::ToggleMarkdownPreview,
                 );
+                self.viewer_item(ui);
+                let text = self
+                    .docs
+                    .get(self.active)
+                    .is_some_and(|d| d.binary.is_none() && !d.welcome && !d.workbook);
+                ui.add_enabled_ui(text, |ui| {
+                    use crate::table_ui::TableCmd::ShowAsTable;
+                    self.toggle_item(
+                        ui,
+                        &ShowAsTable.label(),
+                        self.table_shown(self.active),
+                        Action::Table(ShowAsTable),
+                    );
+                });
                 self.toggle_item(
                     ui,
                     &t!("folder-as-workspace"),
@@ -2929,13 +2970,39 @@ impl EttinApp {
         self.pending.extend(picked);
     }
 
-    /// Languages grouped by first letter, like Notepad++'s Language menu.
+    /// The pinned and recent languages, then all of them grouped by first
+    /// letter, like Notepad++'s Language menu.
     fn language_menu(&mut self, ui: &mut Ui) {
         let current = self
             .docs
             .get(self.active)
             .map(|d| d.syntax.clone())
             .unwrap_or_default();
+        let pinned = self.pinned_languages();
+        for name in &pinned {
+            self.toggle_item(
+                ui,
+                name,
+                *name == current,
+                Action::SetLanguage(name.clone()),
+            );
+        }
+        if !pinned.is_empty() {
+            ui.separator();
+        }
+        let recent = self.recent_languages();
+        if !recent.is_empty() {
+            ui.label(RichText::new(t!("recent")).small().weak());
+            for name in &recent {
+                self.toggle_item(
+                    ui,
+                    name,
+                    *name == current,
+                    Action::SetLanguage(name.clone()),
+                );
+            }
+            ui.separator();
+        }
         self.toggle_item(
             ui,
             PLAIN_TEXT,
@@ -2966,6 +3033,14 @@ impl EttinApp {
             });
         }
         ui.separator();
+        if !current.is_empty() {
+            self.toggle_item(
+                ui,
+                &t!("pin-language", language = current.clone()),
+                self.is_language_pinned(&current),
+                Action::TogglePinLanguage(current.clone()),
+            );
+        }
         self.menu_item(ui, &t!("define-language-dots"), Action::DefineLanguage);
         self.menu_item(ui, &t!("new-language"), Action::NewLanguage);
         self.menu_item(
@@ -3505,18 +3580,11 @@ impl EttinApp {
 
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 16.0;
-            ui.menu_button(dim(syntax.clone()), |ui| {
-                ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-                    for name in self.languages.clone() {
-                        self.toggle_item(
-                            ui,
-                            &name,
-                            name == syntax,
-                            Action::SetLanguage(name.clone()),
-                        );
-                    }
-                });
-            });
+            // The list stays open when a language is pinned.
+            let language = ui.button(dim(syntax.clone()));
+            egui::Popup::menu(&language)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| self.language_picker(ui, &syntax, &palette));
             match &table_status {
                 Some(parts) => {
                     ui.label(dim(t!("table-status-table")));
@@ -4027,6 +4095,7 @@ impl eframe::App for EttinApp {
         self.take_clipboard(&ctx);
         self.start_plugins(&ctx);
         self.plugins_frame(&ctx);
+        self.autoview_frame();
         self.markdown_preview_frame(&ctx);
         let palette = self.palette();
 
@@ -4157,7 +4226,7 @@ impl eframe::App for EttinApp {
             });
         self.editor_rect = Some(central.response.rect);
 
-        self.check_paste();
+        self.check_paste(&ctx);
         self.close_queue_ui(&ctx);
         self.dialogs(&ctx);
         self.toolbar_dialog(&ctx);

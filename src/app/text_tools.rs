@@ -1,7 +1,7 @@
 //! Running the text tools against the active document, and the JSON tree,
 //! XPath panel, notices and status-bar XPath that go with them.
 
-use std::cell::RefCell;
+use std::cell::Cell;
 
 use egui::{Frame, Margin, Ui};
 
@@ -17,6 +17,18 @@ use crate::tools::{ToolResult, floor_char_boundary, js, keep_final_newline, line
 /// Syntaxes that are XML for the status-bar XPath and the check on save.
 pub(super) fn is_xml(syntax: &str) -> bool {
     syntax == "XML"
+}
+
+/// Whether a tab in the language `now` should become `target` ("JSON" or
+/// "XML") after its whole text was formatted as that. Not when it already is
+/// that or a variant of it ("JSON5", "XML (Ant)"); well-formed HTML stays
+/// HTML.
+fn takes_language(now: &str, target: &str) -> bool {
+    let is = |name: &str| {
+        now.get(..name.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(name))
+    };
+    !is(target) && !(target == "XML" && is("HTML"))
 }
 
 /// Documents larger than this (in bytes) get no XPath in the status bar.
@@ -157,6 +169,21 @@ impl EttinApp {
         changed
     }
 
+    /// Whether a tool works on the active tab's whole text.
+    fn no_selection(&self) -> bool {
+        !self.docs[self.active].editor.selections.has_selection()
+    }
+
+    /// Sets the language of tab `index` after its whole text was formatted
+    /// as `target`.
+    pub(super) fn set_formatted_language(&mut self, index: usize, target: &str) {
+        let doc = &mut self.docs[index];
+        if takes_language(&doc.syntax, target) && self.languages.iter().any(|l| l == target) {
+            doc.syntax = target.to_owned();
+            self.remember_language(target);
+        }
+    }
+
     /// Checks each selection (or the whole text) with `check`; reports the
     /// first problem or says all is well.
     fn validate(
@@ -205,18 +232,23 @@ impl EttinApp {
             }
             Action::Json(op @ (JsonOp::Format | JsonOp::Minify)) => {
                 let format = op == JsonOp::Format;
-                let fell_back = RefCell::new(false);
+                let fell_back = Cell::new(false);
+                let is_json = Cell::new(false);
                 // JSON when the text is JSON, JavaScript otherwise.
                 let what = if format {
                     t!("json-format")
                 } else {
                     t!("json-minify")
                 };
+                let whole = self.no_selection();
                 self.transform(ctx, &what, |t| {
                     let out = match json::parse(t) {
-                        Ok(doc) => doc.write(t, format.then_some(unit.as_str()), false),
+                        Ok(doc) => {
+                            is_json.set(true);
+                            doc.write(t, format.then_some(unit.as_str()), false)
+                        }
                         Err(_) => {
-                            *fell_back.borrow_mut() = true;
+                            fell_back.set(true);
                             if format {
                                 js::format(t, &unit)?
                             } else {
@@ -226,7 +258,10 @@ impl EttinApp {
                     };
                     Ok(keep_final_newline(t, out))
                 });
-                if fell_back.into_inner()
+                if whole && is_json.get() {
+                    self.set_formatted_language(self.active, "JSON");
+                }
+                if fell_back.get()
                     && self.docs[self.active].syntax == "JSON"
                     && self.notice.as_ref().is_none_or(|n| !n.error)
                 {
@@ -237,16 +272,30 @@ impl EttinApp {
                 json::parse(t).map(|_| ())
             }),
             Action::Json(JsonOp::SortKeys) => {
+                let whole = self.no_selection();
+                let sorted = Cell::new(false);
                 self.transform(ctx, &t!("json-sort-keys"), |t| {
-                    Ok(keep_final_newline(t, json::sort_keys(t, &unit)?))
+                    let out = json::sort_keys(t, &unit)?;
+                    sorted.set(true);
+                    Ok(keep_final_newline(t, out))
                 });
+                if whole && sorted.get() {
+                    self.set_formatted_language(self.active, "JSON");
+                }
             }
             Action::Xml(op) => match op {
                 XmlOp::PrettyPrint | XmlOp::PrettyPrintAttributes => {
                     let attrs = op == XmlOp::PrettyPrintAttributes;
+                    let whole = self.no_selection();
+                    let printed = Cell::new(false);
                     self.transform(ctx, &t!("xml-pretty-print"), |t| {
-                        Ok(keep_final_newline(t, xml::pretty_print(t, &unit, attrs)?))
+                        let out = xml::pretty_print(t, &unit, attrs)?;
+                        printed.set(true);
+                        Ok(keep_final_newline(t, out))
                     });
+                    if whole && printed.get() {
+                        self.set_formatted_language(self.active, "XML");
+                    }
                 }
                 XmlOp::Linearize => {
                     self.transform(ctx, &t!("xml-linearize"), |t| {
@@ -514,6 +563,7 @@ impl EttinApp {
             Some(NoticeResponse::Jump(id, pos)) => {
                 if let Some(i) = self.docs.iter().position(|d| d.id == id) {
                     self.select(i);
+                    self.show_text_at(i);
                     self.docs[i].editor.select_range(pos..pos);
                     self.focus_editor = true;
                 }
@@ -538,6 +588,7 @@ impl EttinApp {
             .position(|d| d.path.as_deref() == Some(path.as_path()))
         {
             self.select(i);
+            self.show_text_at(i);
             let editor = &mut self.docs[i].editor;
             let line = line
                 .saturating_sub(1)
@@ -546,5 +597,29 @@ impl EttinApp {
             editor.select_range(pos..pos);
             self.focus_editor = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formatters_set_the_language() {
+        assert!(takes_language("Plain Text", "JSON"));
+        assert!(takes_language("JavaScript", "JSON"));
+        assert!(takes_language("Plain Text", "XML"));
+        assert!(takes_language("JSON", "XML"));
+        // Already there, or a variant.
+        for now in ["JSON", "JSON5", "JSONC", "json (mine)"] {
+            assert!(!takes_language(now, "JSON"), "{now}");
+        }
+        for now in ["XML", "XML (Ant)", "HTML", "HTML (Rails)"] {
+            assert!(!takes_language(now, "XML"), "{now}");
+        }
+        assert!(takes_language("HTML", "JSON"));
+        // Shorter names, and ones whose bytes don't line up, aren't cut.
+        assert!(takes_language("C", "JSON"));
+        assert!(takes_language("Ünï", "XML"));
     }
 }

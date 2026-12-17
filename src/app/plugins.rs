@@ -549,6 +549,7 @@ impl EttinApp {
                 let i = self.plugin_doc(params)?;
                 let line = param_usize(params, "line")?.unwrap_or(1).max(1) - 1;
                 let column = param_usize(params, "column")?.unwrap_or(1).max(1) - 1;
+                self.show_text_at(i);
                 let editor = &mut self.docs[i].editor;
                 let line = line.min(editor.buffer.len_lines().saturating_sub(1));
                 let pos = editor.buffer.line_start(line) + column.min(editor.buffer.line_len(line));

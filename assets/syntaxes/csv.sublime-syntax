@@ -1,0 +1,28 @@
+%YAML 1.2
+---
+# Grammar for comma-separated values, written for Ettin Edit. Semicolons and
+# bars count as separators too, as many programs write them.
+name: CSV
+file_extensions: [csv]
+scope: text.csv
+
+contexts:
+  main:
+    - match: '[,;|]'
+      scope: punctuation.separator.csv
+    - match: '(?:^|(?<=[,;|]))"'
+      scope: punctuation.definition.string.begin.csv
+      push: quoted
+    - match: '(?:^|(?<=[,;|]))[+-]?\d+(?:\.\d+)?(?=[,;|]|$)'
+      scope: constant.numeric.csv
+    - match: '(?i)(?:^|(?<=[,;|]))(?:true|false|null)(?=[,;|]|$)'
+      scope: constant.language.csv
+
+  # A quoted field may hold separators and line breaks; "" is a quote.
+  quoted:
+    - meta_scope: string.quoted.double.csv
+    - match: '""'
+      scope: constant.character.escape.csv
+    - match: '"'
+      scope: punctuation.definition.string.end.csv
+      pop: true

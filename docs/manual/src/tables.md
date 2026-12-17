@@ -19,13 +19,20 @@ app or from the command line.
   `.ods`) open straight into a table tab, from **File > Open…**, the
   command line or by dropping them on the window. The workbook itself is
   never changed; use **Export** to write the result.
-- **CSV, TSV, JSON, XML and HL7 v2**: open the file as usual and press
+- **CSV and TSV** files up to 20 MB show as a table when you open them. To
+  open them as text instead, untick **Open the table view for CSV and TSV** in
+  **Settings > Preferences > Editing > Pasting and viewers**. See
+  [Viewers that open by themselves](view.md#viewers-that-open-by-themselves).
+- **JSON, XML and HL7 v2**: open the file as usual and press
   <kbd>Ctrl+Alt+T</kbd> (**Table > Show as Table**), or use **File > Open as
-  Table…** to do both at once. When a file looks like CSV, the
-  [suggestion bar](suggestions.md) offers **Show as Table** too.
-- Any text tab can be shown as a table. <kbd>Ctrl+Alt+T</kbd> again (or
-  **Show as Text**) goes back to the text; the table and its steps stay, and
-  follow the text when you edit it.
+  Table…** to do both at once.
+- Any text tab can be shown as a table, such as data you pasted into a new
+  tab. **Show as Table** is also in the **View** menu and the right-click
+  menu, and the [suggestion bar](suggestions.md) offers it when the text
+  looks like CSV. A Plain Text tab becomes CSV, or TSV when tabs separate
+  its columns.
+- <kbd>Ctrl+Alt+T</kbd> again (or **Show as Text**) goes back to the text; the
+  table and its steps stay, and follow the text when you edit it.
 
 Ettin Edit guesses how to read the data: the delimiter and whether the
 first row holds the column names for delimited text, the header row for a

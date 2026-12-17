@@ -82,6 +82,11 @@ macro_rules! section_fields {
                 indent_guides,
                 show_edge,
                 edge_column,
+                detect_pasted_language,
+                format_pasted,
+                auto_markdown_preview,
+                auto_json_tree,
+                auto_table_view,
                 auto_close,
                 close_tags,
                 smart_indent,
@@ -973,6 +978,37 @@ fn editing(ui: &mut Ui, form: &mut Form, settings: &mut Settings) {
             ui.add(egui::DragValue::new(&mut settings.edge_column).range(10..=400));
         },
     );
+    form.heading(t!("prefs-pasting-viewers"));
+    form.check(
+        ui,
+        &mut settings.detect_pasted_language,
+        &t!("prefs-detect-pasted"),
+        "paste pasting clipboard detection automatic syntax",
+    );
+    form.check(
+        ui,
+        &mut settings.format_pasted,
+        &t!("prefs-format-pasted"),
+        "paste pasting clipboard pretty print one line",
+    );
+    form.check(
+        ui,
+        &mut settings.auto_markdown_preview,
+        &t!("prefs-auto-markdown-preview"),
+        "viewer viewers open automatically autoload panel md",
+    );
+    form.check(
+        ui,
+        &mut settings.auto_json_tree,
+        &t!("prefs-auto-json-tree"),
+        "viewer viewers open automatically autoload panel",
+    );
+    form.check(
+        ui,
+        &mut settings.auto_table_view,
+        &t!("prefs-auto-table-view"),
+        "viewer viewers open automatically autoload grid columns",
+    );
     form.heading(t!("prefs-typing"));
     form.check(
         ui,
@@ -1228,19 +1264,18 @@ fn files(
     );
     form.row(
         ui,
-        &t!("menu-language"),
-        "new document language syntax plain text",
+        &t!("prefs-new-tab-language"),
+        "new document default language syntax plain text",
         |ui| {
+            // Plain Text while the saved language isn't there.
+            let current = settings.new_tab_language(languages).to_owned();
             egui::ComboBox::from_id_salt("new-language")
-                .selected_text(&settings.new_language)
+                .selected_text(&current)
                 .width(220.0)
                 .height(320.0)
                 .show_ui(ui, |ui| {
                     for name in languages {
-                        if ui
-                            .selectable_label(settings.new_language == *name, name)
-                            .clicked()
-                        {
+                        if ui.selectable_label(current == *name, name).clicked() {
                             settings.new_language = name.clone();
                         }
                     }
@@ -1395,6 +1430,13 @@ mod tests {
         assert!(now.shell.is_empty());
         assert_eq!(now.recent_files.len(), 1);
 
+        // The viewer and paste switches are Editing's.
+        now.auto_json_tree = false;
+        now.format_pasted = false;
+        assert!(!same_section(Section::Editing, &opened, &now));
+        copy_section(Section::Editing, &mut now, &Settings::default());
+        assert!(now.auto_json_tree && now.format_pasted);
+
         // Reset Section only touches its own section.
         now.tab_width = 2;
         now.language_overrides.clear();
@@ -1467,5 +1509,20 @@ mod tests {
         assert!(!tab.iter().any(|t| t == "Word wrap"), "{tab:?}");
         let wrap = found("wrap");
         assert!(wrap.iter().any(|t| t == "Word wrap"), "{wrap:?}");
+        let viewers = found("viewers");
+        for label in [
+            "Open the Markdown Preview for Markdown",
+            "Open the JSON Tree for JSON",
+            "Open the table view for CSV and TSV",
+        ] {
+            assert!(viewers.iter().any(|t| t == label), "{viewers:?}");
+        }
+        let paste = found("clipboard");
+        for label in [
+            "Detect the language of pasted text",
+            "Format minified JSON and XML when pasted into an empty tab",
+        ] {
+            assert!(paste.iter().any(|t| t == label), "{paste:?}");
+        }
     }
 }

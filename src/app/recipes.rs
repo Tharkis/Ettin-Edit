@@ -24,13 +24,22 @@ struct JobDoc {
     select: bool,
 }
 
+/// What a recipe made of one tab.
+struct JobOutput {
+    /// The new text of each range.
+    texts: Vec<String>,
+    /// The language the whole tab is in now, when the recipe ended by
+    /// formatting it.
+    language: Option<&'static str>,
+}
+
 /// A recipe running on a thread.
 pub(super) struct RecipeJob {
     name: String,
     docs: Vec<JobDoc>,
     cancel: Arc<AtomicBool>,
-    /// The new text of each range of each tab, or the step that failed.
-    output: Receiver<Vec<Result<Vec<String>, Failure>>>,
+    /// What became of each tab, or the step that failed.
+    output: Receiver<Vec<Result<JobOutput, Failure>>>,
     started: f64,
     all_tabs: bool,
 }
@@ -381,7 +390,7 @@ impl EttinApp {
                 .and_then(|p| p.parent())
                 .map(|p| p.to_owned())
                 .or_else(dirs::home_dir);
-            inputs.push((texts, self.format_unit(i), dir, doc.path.clone()));
+            inputs.push((texts, select, self.format_unit(i), dir, doc.path.clone()));
             docs.push(JobDoc {
                 id: doc.id,
                 version: doc.editor.buffer.version(),
@@ -407,8 +416,9 @@ impl EttinApp {
             let results = inputs
                 .into_iter()
                 .map(
-                    |(texts, indent, dir, file): (
+                    |(texts, select, indent, dir, file): (
                         Vec<String>,
+                        bool,
                         String,
                         Option<PathBuf>,
                         Option<PathBuf>,
@@ -420,10 +430,14 @@ impl EttinApp {
                             cancel: Some(&stop),
                             plugins: Some(&plugins),
                         };
-                        texts
-                            .iter()
-                            .map(|t| steps.run(t, &env))
-                            .collect::<Result<Vec<String>, Failure>>()
+                        let done: Result<Vec<String>, Failure> =
+                            texts.iter().map(|t| steps.run(t, &env)).collect();
+                        let texts = done?;
+                        let language = match texts.first() {
+                            Some(t) if !select => steps.result_language(t),
+                            _ => None,
+                        };
+                        Ok::<_, Failure>(JobOutput { texts, language })
                     },
                 )
                 .collect();
@@ -478,12 +492,15 @@ impl EttinApp {
             let edits: Vec<(Range<usize>, String)> = doc
                 .ranges
                 .into_iter()
-                .zip(outputs)
+                .zip(outputs.texts)
                 .filter(|(r, out)| editor.buffer.slice_string(r.clone()) != *out)
                 .collect();
             if !edits.is_empty() {
                 editor.replace_ranges(ctx, edits, doc.select);
                 changed += 1;
+            }
+            if let Some(language) = outputs.language {
+                self.set_formatted_language(index, language);
             }
         }
         self.focus_editor = true;

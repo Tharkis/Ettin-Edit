@@ -9,6 +9,7 @@ use egui::{Id, Ui};
 use super::EttinApp;
 use crate::actions::Action;
 use crate::document::{DiskStamp, Document};
+use crate::highlight::PLAIN_TEXT;
 use crate::table::TableJob;
 use crate::table::import::{self, Source};
 use crate::table_ui::{Data, TableCmd, TableEvent, TableTab};
@@ -28,6 +29,21 @@ impl TableState {
         tab.shown = shown;
         Self { tab, stamp: None }
     }
+}
+
+/// The language a tab in `language` gets when it is shown as a table read
+/// as `read`: only Plain Text changes, to CSV or TSV.
+fn table_language(language: &str, read: &Source) -> Option<&'static str> {
+    if language != PLAIN_TEXT {
+        return None;
+    }
+    let Source::Csv { delimiter, .. } = read else {
+        return None;
+    };
+    Some(match delimiter {
+        '\t' => "TSV",
+        _ => "CSV",
+    })
 }
 
 impl EttinApp {
@@ -102,14 +118,21 @@ impl EttinApp {
         true
     }
 
-    /// Shows the active text tab as a table, reading its text.
-    fn show_as_table(&mut self) {
+    /// Shows the active text tab as a table, reading its text. A Plain Text
+    /// tab becomes CSV or TSV when that is what the table was read as.
+    pub(super) fn show_as_table(&mut self) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
         let id = doc.id;
         if let Some(state) = self.tables.get_mut(&id) {
             state.tab.shown = true;
+            if let Some(l) = table_language(&doc.syntax, &state.tab.job.read)
+                && self.languages.iter().any(|n| n == l)
+            {
+                doc.syntax = l.to_owned();
+                self.remember_language(l);
+            }
             return;
         }
         if doc.binary.is_some() || doc.welcome {
@@ -122,12 +145,20 @@ impl EttinApp {
             .and_then(|p| p.extension())
             .map(|e| e.to_string_lossy().to_lowercase());
         let read = Source::guess(&doc.editor.text_snapshot(), ext.as_deref());
+        let known = |l: &&str| self.languages.iter().any(|n| n == l);
+        let language = table_language(&doc.syntax, &read).filter(known);
+        if let Some(l) = language {
+            doc.syntax = l.to_owned();
+        }
         let job = TableJob {
             read,
             ..TableJob::default()
         };
         let state = TableState::for_text(doc, job, true);
         self.tables.insert(id, state);
+        if let Some(l) = language {
+            self.remember_language(l);
+        }
     }
 
     /// File > Open as Table…: a workbook, or a CSV/JSON file shown as a table.
@@ -328,5 +359,24 @@ impl EttinApp {
     pub(super) fn table_tab(&self) -> Option<&TableTab> {
         let id = self.docs.get(self.active)?.id;
         self.tables.get(&id).filter(|s| s.tab.shown).map(|s| &s.tab)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_text_shown_as_a_table_gets_a_language() {
+        let language = |text: &str, now: &str| table_language(now, &Source::guess(text, None));
+        let csv = "id,name\n1,Ada\n2,Bo\n";
+        assert_eq!(language(csv, PLAIN_TEXT), Some("CSV"));
+        let semicolons = csv.replace(',', ";");
+        assert_eq!(language(&semicolons, PLAIN_TEXT), Some("CSV"));
+        let tsv = "id\tname\n1\tAda\n2\tBo\n";
+        assert_eq!(language(tsv, PLAIN_TEXT), Some("TSV"));
+        // Another language is the user's, and JSON isn't CSV.
+        assert_eq!(language(csv, "Markdown"), None);
+        assert_eq!(language("[{\"id\": 1}]", PLAIN_TEXT), None);
     }
 }

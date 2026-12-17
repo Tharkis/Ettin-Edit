@@ -21,6 +21,9 @@ close it with **×**, or edit the text, and nothing happens unless you press a
 button. Ettin Edit is careful not to guess: prose, Markdown tables and short
 words that happen to be valid Base64 don't get a bar.
 
+One-line JSON or XML pasted into an empty tab doesn't need the bar: it's
+[formatted straight away](languages.md#pasted-text), unless you turn that off.
+
 **Don't suggest this again** turns that kind of suggestion off for good.
 **Settings > Preferences > Files and Startup** turns all suggestions off, and
 **Show the dismissed suggestions again** brings back the ones you turned off.
