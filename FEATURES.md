@@ -21,7 +21,13 @@ the [README](README.md#whats-new), which always covers the latest two releases.
 
 ## Release history
 
-### 2.8.3: AppImage for more systems
+### 2.8.3: Explorer menu, and an AppImage for more systems
+
+Thanks to [@1mm0rt41PC](https://github.com/1mm0rt41PC) for the Explorer menu and menu bar changes ([#50](https://github.com/Tharkis/Ettin-Edit/pull/50), [#51](https://github.com/Tharkis/Ettin-Edit/pull/51)).
+
+- [x] Windows: Preferences > General > Windows Explorer turns on "Edit with Ettin Edit" for files and "Open with Ettin Edit" for folders and a folder's background, for the current user without administrator rights; the installer offers the folder entry too
+- [x] A folder given on the command line, sent to the running window or dropped on it opens as the workspace
+- [x] Once a menu bar menu is open, resting the pointer on another title opens that menu, as desktop menu bars do
 
 The AppImage closed at once on systems without `libxkbcommon-x11`, such as the AppImage catalog's Ubuntu 22.04 test machine ([AppImage/appimage.github.io#10441](https://github.com/AppImage/appimage.github.io/pull/10441)), and was built against a newer glibc than Ubuntu 22.04 has.
 

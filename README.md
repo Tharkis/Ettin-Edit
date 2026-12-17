@@ -34,8 +34,10 @@
 
 <!-- Keep this to the latest two releases: each release adds itself at the top and drops the oldest. -->
 
-**[2.8.3: AppImage for more systems](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.3)**
+**[2.8.3: Explorer menu, and an AppImage for more systems](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.3)**
 
+- Windows: "Edit with Ettin Edit" on files and "Open with Ettin Edit" on folders in Explorer's right-click menu, turned on in Preferences.
+- With a menu open, pointing at another menu title opens it.
 - The AppImage brings its own keyboard library and is built for older systems, so it starts on Ubuntu 22.04 and other systems without `libxkbcommon-x11`.
 
 **[2.8.2: Title bar that matches the desktop](https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.8.2)**

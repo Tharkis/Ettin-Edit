@@ -70,8 +70,10 @@
   <releases>
     <release version="2.8.3" date="2026-12-16">
       <description>
-        <p>The AppImage now runs on more Linux systems.</p>
+        <p>A Windows Explorer menu entry, menus that follow the pointer, and an AppImage that runs on more Linux systems.</p>
         <ul>
+          <li>Windows: Preferences, General, Windows Explorer adds "Edit with Ettin Edit" to files and "Open with Ettin Edit" to folders for your account, without administrator rights; a folder opens as the workspace</li>
+          <li>Once a menu in the menu bar is open, pointing at another menu title opens that menu</li>
           <li>The AppImage brings its own keyboard library (libxkbcommon), so it starts on systems that don't have libxkbcommon-x11 installed instead of closing at once</li>
           <li>The Linux builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, openSUSE Leap 15.6 and later)</li>
         </ul>
