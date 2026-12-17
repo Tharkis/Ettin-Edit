@@ -21,6 +21,14 @@ the [README](README.md#whats-new), which always covers the latest two releases.
 
 ## Release history
 
+### 2.8.3: AppImage for more systems
+
+The AppImage closed at once on systems without `libxkbcommon-x11`, such as the AppImage catalog's Ubuntu 22.04 test machine ([AppImage/appimage.github.io#10441](https://github.com/AppImage/appimage.github.io/pull/10441)), and was built against a newer glibc than Ubuntu 22.04 has.
+
+- [x] The AppImage bundles `libxkbcommon`, `libxkbcommon-x11` and `libxcb-xkb`; it still uses the system's OpenGL
+- [x] The Linux program is built on Ubuntu 22.04, so the `.tar.gz`, `.deb`, `.rpm` and AppImage need glibc 2.35 at most
+- [x] Each release starts the AppImage on Ubuntu 22.04 without `libxkbcommon-x11` or a network, as the catalog does, before it's published
+
 ### 2.8.2: Title bar that matches the desktop
 
 On GNOME on Wayland the window had a bare grey title bar with square buttons and no title, unlike every other app. GNOME doesn't draw title bars for Wayland apps; each app draws its own, and Ettin Edit was built without the GNOME-style one ([The title bar looks different from other apps](docs/manual/src/troubleshooting.md#the-title-bar-looks-different-from-other-apps)).

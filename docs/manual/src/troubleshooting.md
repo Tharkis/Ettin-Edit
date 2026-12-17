@@ -6,7 +6,8 @@ Run `ettin-edit` in a terminal to see the error. The usual cause is a missing
 desktop library when using the `.tar.gz`: install OpenGL and, on X11,
 `libxkbcommon-x11` (`sudo apt install libxkbcommon-x11-0 libgl1` on Debian
 and Ubuntu). The `.deb`, `.rpm`, Arch and Flatpak packages install these for
-you; the `.tar.gz` and AppImage use the ones on your system.
+you, and the AppImage brings its own `libxkbcommon`; the `.tar.gz` uses the
+ones on your system.
 
 ## The software centre says "No software repository included" or "Unknown licence"
 

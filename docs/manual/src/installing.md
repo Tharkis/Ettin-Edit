@@ -125,8 +125,8 @@ The `.AppImage` is one file that runs on almost any 64-bit Linux: make it
 executable (`chmod +x ettin-edit-*.AppImage`, or tick "Allow executing" in its
 properties) and run it. Tools such as Gear Lever or AppImageLauncher add it to
 your application menu and can update it, and so can Ettin Edit itself (see
-[Updating](#updating)). Like the `.tar.gz`, it uses your system's OpenGL and
-`libxkbcommon-x11`.
+[Updating](#updating)). It brings its own `libxkbcommon` and uses your
+system's OpenGL.
 
 The `.tar.gz` needs the usual desktop libraries, which almost every desktop
 already has: OpenGL and, on X11, `libxkbcommon-x11`. On Debian or Ubuntu:

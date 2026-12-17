@@ -5,9 +5,15 @@
 # Usage: packaging/appimage/build-appimage.sh <version> <path to the ettin-edit binary>
 #
 # Needs appimagetool (on the PATH, or set APPIMAGETOOL to it) and zsyncmake.
-# Like the .tar.gz, the AppImage uses the system's OpenGL and libxkbcommon,
-# which every desktop has. It carries update information, so AppImage
-# updaters (Gear Lever, AppImageUpdate) and Ettin Edit itself can update it.
+# It carries update information, so AppImage updaters (Gear Lever,
+# AppImageUpdate) and Ettin Edit itself can update it.
+#
+# The AppImage uses the system's OpenGL, like every AppImage. Set
+# APPIMAGE_LIBS to a folder of libraries to bundle (the release workflow puts
+# libxkbcommon, libxkbcommon-x11 and libxcb-xkb there, which minimal systems
+# lack and the AppImage catalog's test system doesn't have); this then needs
+# patchelf. The program loads them at run time (dlopen), so its RPATH (not
+# RUNPATH, which their own dependencies wouldn't see) points at usr/lib.
 set -euo pipefail
 
 version=$1
@@ -22,6 +28,13 @@ trap 'rm -rf "$work"' EXIT
 dir="$work/Ettin_Edit.AppDir"
 
 install -Dm755 "$binary" "$dir/usr/bin/ettin-edit"
+if [ -n "${APPIMAGE_LIBS:-}" ]; then
+  mkdir -p "$dir/usr/lib"
+  for lib in "$APPIMAGE_LIBS"/*.so*; do
+    install -m644 "$lib" "$dir/usr/lib/"
+  done
+  patchelf --force-rpath --set-rpath '$ORIGIN/../lib' "$dir/usr/bin/ettin-edit"
+fi
 ln -s usr/bin/ettin-edit "$dir/AppRun"
 # appimagetool wants the desktop file and its icon at the top, and the
 # AppStream file named after the desktop file.

@@ -78,10 +78,8 @@ jobs:
   linux:
     name: Linux build
     needs: version
-    # Pinned: the binary needs the glibc it was built against, so build on an
-    # older Ubuntu (ubuntu-latest moved to glibc 2.43, which openSUSE Leap,
-    # Debian 12 and Ubuntu 24.04 don't have). Its rpm also signs packages the
-    # way the check job expects.
+    # Pinned: its rpm signs packages the way the check job expects. The
+    # program itself is built in an Ubuntu 22.04 container (below).
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -89,10 +87,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.version.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --release --locked
+        # The binary needs the glibc it was built against, so build on the
+        # oldest Ubuntu LTS still in standard support (22.04, glibc 2.35): the
+        # AppImage catalog (appimage.github.io) tests on it, and it runs on
+        # openSUSE Leap and Debian 12 too. The same container provides the
+        # libxkbcommon libraries the AppImage bundles, so they need no newer
+        # glibc either.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e CARGO_TERM_COLOR -e OWNER="$(id -u):$(id -g)" \
+            ubuntu:22.04 bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -q
+              apt-get install -y -q --no-install-recommends ca-certificates curl build-essential \
+                libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1
+              curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable
+              . "$HOME/.cargo/env"
+              cargo build --release --locked
+              mkdir -p appimage-libs
+              for lib in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
+                cp -L "/usr/lib/x86_64-linux-gnu/$lib" appimage-libs/
+              done
+              chown -R "$OWNER" target appimage-libs'
       - name: Package
         run: |
           dir="ettin-edit-$VERSION-linux-x86_64"
@@ -109,7 +125,7 @@ jobs:
           printf 'Acquire::Retries "3";\nAcquire::http::Timeout "15";\n' | sudo tee /etc/apt/apt.conf.d/99timeouts >/dev/null
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends appstream appstream-compose librsvg2-common \
-            desktop-file-utils rpm flatpak ostree zsync
+            desktop-file-utils rpm flatpak ostree zsync patchelf
           curl -fsSLo "$RUNNER_TEMP/appimagetool" \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x "$RUNNER_TEMP/appimagetool"
@@ -123,6 +139,7 @@ jobs:
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
           APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+          APPIMAGE_LIBS: appimage-libs
         run: |
           if [ -z "$APT_SIGNING_KEY" ] && [ "${{ github.event_name }}" = pull_request ]; then
             # Without the secret, pull requests sign with a throwaway key to check the rest.
@@ -285,13 +302,6 @@ jobs:
           zgrep -q 'ProjectLicense: MIT' repos/apt/dists/stable/main/dep11/Components-amd64.yml.gz
           zgrep -q '<project_license>MIT</project_license>' repos/rpm/repodata/*-appstream.xml.gz
           test "$(ostree --repo=repos/flatpak/repo refs | grep -c '^appstream2/x86_64$')" = 1
-      - name: Start the AppImage
-        run: |
-          chmod +x dist/*.AppImage
-          status=0
-          HOME=$(mktemp -d) APPIMAGE_EXTRACT_AND_RUN=1 timeout 20 xvfb-run -a dist/ettin-edit-*-x86_64.AppImage || status=$?
-          # 124: still running when the time was up, as it should be.
-          if [ "$status" -ne 124 ]; then echo "::error::The AppImage stopped with $status"; exit 1; fi
       - name: Install and start the Flatpak
         run: |
           # Flatpak's sandbox needs user namespaces, which Ubuntu restricts.
@@ -303,6 +313,45 @@ jobs:
           status=0
           timeout 30 xvfb-run -a flatpak run io.github.tharkis.EttinEdit || status=$?
           if [ "$status" -ne 124 ]; then echo "::error::The Flatpak stopped with $status"; exit 1; fi
+
+  appimage:
+    name: Start the AppImage on Ubuntu 22.04
+    # As the AppImage catalog (appimage.github.io) tests it: on the oldest
+    # Ubuntu LTS still in standard support, without libxkbcommon-x11 (the
+    # AppImage bundles it) or the network.
+    needs: [version, linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - name: Install the tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth libgl1 libegl1 binutils
+          if ldconfig -p | grep -q libxkbcommon-x11; then
+            sudo apt-get remove -y -q libxkbcommon-x11-0
+          fi
+      - name: Needs no newer glibc than 2.35
+        run: |
+          chmod +x dist/*.AppImage
+          cd "$(mktemp -d)"
+          "$GITHUB_WORKSPACE"/dist/ettin-edit-*-x86_64.AppImage --appimage-extract >/dev/null
+          newest=$(objdump -T squashfs-root/usr/bin/ettin-edit squashfs-root/usr/lib/*.so* |
+            grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "Newest glibc version referenced: $newest"
+          if [ "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -1)" != GLIBC_2.35 ]; then
+            echo "::error::The AppImage needs $newest, newer than Ubuntu 22.04's glibc 2.35"
+            exit 1
+          fi
+      - name: Start the AppImage
+        run: |
+          status=0
+          HOME=$(mktemp -d) APPIMAGE_EXTRACT_AND_RUN=1 timeout 20 \
+            unshare -rn xvfb-run -a dist/ettin-edit-*-x86_64.AppImage || status=$?
+          # 124: still running when the time was up, as it should be.
+          if [ "$status" -ne 124 ]; then echo "::error::The AppImage stopped with $status"; exit 1; fi
 
   rpm:
     name: Install the RPM on ${{ matrix.image }}
@@ -346,7 +395,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [version, linux, arch, windows, plugins, check, rpm]
+    needs: [version, linux, arch, windows, plugins, check, appimage, rpm]
     if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     steps:
@@ -383,7 +432,7 @@ jobs:
             Ettin Edit and AppImage tools such as Gear Lever can update it.
 
             **Other Linux:** download the `linux-x86_64.tar.gz`, extract it and run `./ettin-edit`.
-            The `.tar.gz` and AppImage need OpenGL and `libxkbcommon-x11`, which desktops have.
+            The `.tar.gz` needs OpenGL and `libxkbcommon-x11`, which desktops have; the AppImage only OpenGL.
 
             **Windows:** download `windows-x86_64-setup.exe` and run it. It installs for your
             account without admin rights (or for everyone, if you choose), adds a Start menu
