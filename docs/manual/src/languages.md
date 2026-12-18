@@ -42,6 +42,7 @@ it's sure what the text is:
 | XML | Well-formed XML that isn't HTML |
 | CSV and TSV | At least three lines with the same number of commas, semicolons or tabs |
 | Markdown | Fenced code, several headings, or a heading or a list together with each other or with links |
+| HL7 | An HL7 v2 message, batch or file: text that starts with `MSH\|`, `BHS\|` or `FHS\|` |
 
 Anything else keeps the language the tab has. So does a tab whose language
 you chose yourself, and one that belongs to a file.
@@ -52,8 +53,9 @@ its own: <kbd>Ctrl+Z</kbd> gives back the line as you pasted it. Text over 2
 million characters isn't formatted.
 
 The [viewer for the language](view.md#viewers-that-open-by-themselves) then
-opens. To turn any of this off, see **Pasting and viewers** in
-[Preferences](preferences.md#editing).
+opens; for HL7, that is the [HL7 Viewer](plugins.md#hl7-viewer) sample
+plugin's, when it's installed. To turn any of this off, see **Pasting and
+viewers** in [Preferences](preferences.md#editing).
 
 ### Pinned languages
 

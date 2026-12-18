@@ -183,6 +183,11 @@ text does:
 | JSON | [The JSON tree](json.md#the-json-tree) |
 | CSV and TSV | [The table view](tables.md) |
 
+[Plugins](plugins.md) can add viewers for other languages, such as the
+[HL7 Viewer](plugins.md#hl7-viewer) sample for HL7. They open and close the
+same way. Where a plugin's viewer and a built-in one are for the same
+language, the built-in one opens.
+
 The viewer opens when you open such a file, switch to its tab, or change a
 tab's [language](languages.md#choosing-a-language) to one of these. Pasting
 such text into an empty tab opens it too, as the paste
@@ -191,19 +196,26 @@ to a tab it isn't for.
 
 **View > Toggle Viewer** (<kbd>Ctrl+Alt+W</kbd>, or its button on the
 toolbar's View tab) opens or closes the viewer for the current tab's
-language, whichever of the three it is. It's dimmed when the language has no
-viewer.
+language, whichever it is. It's dimmed when the language has no viewer.
 
 - Close a viewer that opened by itself, and it stays closed for that tab
   until you change the tab's language or open the file again.
-- A viewer you open yourself stays open until you close it.
+- A viewer you open on a tab it's for (say the JSON tree on a JSON tab)
+  works like one that opened by itself from then on: it closes when you
+  switch to a tab it isn't for, and opens again when you come back to that
+  tab, even if it's switched off in Preferences.
+- A viewer you open on a tab it isn't for (say Markdown Preview on a text
+  file) stays open until you close it.
+- A table you show yourself is put away too when the tab's language changes
+  from CSV or TSV to another, unless it has steps that aren't saved.
 - Going to a line of a CSV file, such as a search result, shows the text.
 - Big files open as text: CSV and TSV over 20 MB, and whatever is too big
   for the JSON tree or the preview. You can still show a big CSV file as a
   table yourself.
 
 To turn this off for a viewer, untick it in **Settings > Preferences >
-Editing > Pasting and viewers**.
+Editing > Pasting and viewers**. Each running plugin's viewer is listed
+there too.
 
 ## Markdown Preview
 

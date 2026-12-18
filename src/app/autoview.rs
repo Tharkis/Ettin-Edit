@@ -1,9 +1,10 @@
 //! Viewers that open by themselves (2.9): Markdown Preview for Markdown, the
-//! JSON Tree for JSON and the table view for CSV and TSV. Looked at once a
-//! frame, but decided only when the active tab or its language changes, so
-//! typing never opens or closes anything.
+//! JSON Tree for JSON, the table view for CSV and TSV, and the viewers of
+//! plugins (2.9.1) for other languages. Looked at once a frame, but decided
+//! only when the active tab, its language or its viewer changes, so typing
+//! never opens or closes anything.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use super::{EttinApp, markdown_preview};
 use crate::document::Document;
@@ -14,22 +15,20 @@ use crate::text_tools_ui::TREE_MAX_BYTES;
 /// the UI thread.
 const TABLE_MAX_BYTES: usize = 20 << 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Viewer {
     MarkdownPreview,
     JsonTree,
     /// The tab itself, shown as a table. Each tab has its own.
     Table,
+    /// A plugin's panels, by which start of the plugin it is (see
+    /// [`crate::plugins::PluginHost::viewers`]).
+    Plugin(u64),
 }
 
-/// The viewers in panels, which all tabs share.
-const PANELS: [Viewer; 2] = [Viewer::MarkdownPreview, Viewer::JsonTree];
-const VIEWERS: [Viewer; 3] = [Viewer::MarkdownPreview, Viewer::JsonTree, Viewer::Table];
+const BUILT_IN: [Viewer; 3] = [Viewer::MarkdownPreview, Viewer::JsonTree, Viewer::Table];
 
-/// One switch per viewer, by `Viewer as usize`.
-type Switches = [bool; 3];
-
-/// The viewer made for a language.
+/// The built-in viewer made for a language.
 pub(super) fn viewer_for(language: &str) -> Option<Viewer> {
     match language {
         "JSON" => Some(Viewer::JsonTree),
@@ -45,6 +44,9 @@ struct TabState {
     language: String,
     /// The user closed the viewer for `language` on this tab.
     dismissed: bool,
+    /// The user opened the panel for `language` on this tab, so it opens
+    /// again here even when it may not open by itself.
+    by_hand: bool,
     /// The tab's table opened by itself.
     auto_table: bool,
 }
@@ -53,22 +55,29 @@ struct TabState {
 struct ActiveTab<'a> {
     id: u64,
     language: &'a str,
+    /// The viewer for the language.
+    suited: Option<Viewer>,
     /// The viewers that are open; the table is this tab's.
-    open: Switches,
+    open: BTreeSet<Viewer>,
+    /// The viewers of the plugins that are running.
+    plugins: Vec<Viewer>,
     /// The tab has a table but shows its text.
     table_hidden: bool,
 }
 
-/// Which viewers opened by themselves, and which the user closed.
+/// Which viewers to close on other tabs, and which the user closed.
 #[derive(Debug, Default)]
 pub(super) struct AutoView {
     tabs: HashMap<u64, TabState>,
     /// The tab that was active at the last look.
     last: Option<u64>,
+    /// The viewer for its language then.
+    suited: Option<Viewer>,
     /// The viewers open after the last look.
-    open: Switches,
-    /// The panels that opened by themselves.
-    auto: Switches,
+    open: BTreeSet<Viewer>,
+    /// The panels to close on a tab they aren't for: they opened by
+    /// themselves, or were open on a tab they are for. All tabs share them.
+    managed: BTreeSet<Viewer>,
 }
 
 impl AutoView {
@@ -76,79 +85,117 @@ impl AutoView {
     /// open (true) and close (false). `allowed` says whether a viewer may
     /// open by itself on this tab.
     fn step(&mut self, tab: &ActiveTab, allowed: impl Fn(Viewer) -> bool) -> Vec<(Viewer, bool)> {
+        self.drop_stopped(&tab.plugins);
         let same_tab = self.last == Some(tab.id);
         self.note_closed(tab, same_tab);
         let same_language = self
             .tabs
             .get(&tab.id)
             .is_some_and(|t| t.language == tab.language);
-        let changes = if same_tab && same_language {
+        // The viewer changes too when a plugin starts or stops.
+        let changes = if same_tab && same_language && self.suited == tab.suited {
             Vec::new()
         } else {
             self.pick(tab, allowed)
         };
         self.last = Some(tab.id);
-        self.open = tab.open;
+        self.suited = tab.suited;
+        self.open = tab.open.clone();
         for &(viewer, open) in &changes {
-            self.open[viewer as usize] = open;
+            if open {
+                self.open.insert(viewer);
+            } else {
+                self.open.remove(&viewer);
+            }
         }
+        self.note_opened(tab.id);
         changes
+    }
+
+    /// Forgets the viewers of plugins that stopped: the user didn't close them.
+    fn drop_stopped(&mut self, running: &[Viewer]) {
+        let there = |v: &Viewer| !matches!(v, Viewer::Plugin(_)) || running.contains(v);
+        self.open.retain(there);
+        self.managed.retain(there);
+        self.suited = self.suited.filter(there);
     }
 
     /// Viewers open at the last look and closed now were closed by the user.
     fn note_closed(&mut self, tab: &ActiveTab, same_tab: bool) {
-        for viewer in VIEWERS {
-            let i = viewer as usize;
+        for &viewer in self.open.difference(&tab.open) {
             // Another tab's table says nothing about the last one's.
-            let comparable = viewer != Viewer::Table || same_tab;
-            if !comparable || !self.open[i] || tab.open[i] {
+            if viewer == Viewer::Table && !same_tab {
                 continue;
             }
-            self.auto[i] = false;
+            self.managed.remove(&viewer);
             let Some(state) = self.last.and_then(|id| self.tabs.get_mut(&id)) else {
                 continue;
             };
             if viewer == Viewer::Table {
                 state.auto_table = false;
             }
-            if viewer_for(&state.language) == Some(viewer) {
+            if self.suited == Some(viewer) {
                 state.dismissed = true;
+                state.by_hand = false;
             }
         }
     }
 
-    /// What should open and close, now that the tab or its language changed.
+    /// A panel that is open on a tab it's for closes and opens with that tab
+    /// from now on, though the user opened it.
+    fn note_opened(&mut self, id: u64) {
+        // A table belongs to its tab, so it has nothing to close on others.
+        let Some(panel) = self.suited.filter(|v| *v != Viewer::Table) else {
+            return;
+        };
+        if self.open.contains(&panel)
+            && self.managed.insert(panel)
+            && let Some(state) = self.tabs.get_mut(&id)
+        {
+            state.by_hand = true;
+            state.dismissed = false;
+        }
+    }
+
+    /// What should open and close, now that the tab, its language or its
+    /// viewer changed.
     fn pick(&mut self, tab: &ActiveTab, allowed: impl Fn(Viewer) -> bool) -> Vec<(Viewer, bool)> {
-        let wanted = viewer_for(tab.language);
         let mut changes = Vec::new();
         let state = self.tabs.entry(tab.id).or_insert_with(|| TabState {
             language: tab.language.to_owned(),
             // A tab from the last session keeps showing its text.
-            dismissed: wanted == Some(Viewer::Table) && tab.table_hidden,
-            auto_table: false,
+            dismissed: tab.suited == Some(Viewer::Table) && tab.table_hidden,
+            ..Default::default()
         });
         if state.language != tab.language {
+            let was_table = viewer_for(&state.language) == Some(Viewer::Table);
             state.language = tab.language.to_owned();
             state.dismissed = false;
-            if wanted != Some(Viewer::Table) && std::mem::take(&mut state.auto_table) {
-                changes.push((Viewer::Table, false));
+            state.by_hand = false;
+            if tab.suited != Some(Viewer::Table) {
+                state.auto_table = false;
+                if was_table && tab.open.contains(&Viewer::Table) {
+                    changes.push((Viewer::Table, false));
+                }
             }
         }
-        let suited = wanted.filter(|&v| !state.dismissed && allowed(v));
-        for panel in PANELS {
-            let i = panel as usize;
-            if self.auto[i] && suited != Some(panel) {
-                self.auto[i] = false;
+        let suited = tab
+            .suited
+            .filter(|&v| !state.dismissed && (state.by_hand || allowed(v)));
+        self.managed.retain(|&panel| {
+            let stays = suited == Some(panel);
+            if !stays {
                 changes.push((panel, false));
             }
-        }
+            stays
+        });
         if let Some(viewer) = suited
-            && !tab.open[viewer as usize]
+            && !tab.open.contains(&viewer)
         {
             if viewer == Viewer::Table {
                 state.auto_table = true;
             } else {
-                self.auto[viewer as usize] = true;
+                self.managed.insert(viewer);
             }
             changes.push((viewer, true));
         }
@@ -162,6 +209,7 @@ impl AutoView {
         if state.language != language {
             state.language = language.to_owned();
             state.dismissed = false;
+            state.by_hand = false;
         }
         if viewer_for(language) == Some(Viewer::Table) {
             state.dismissed = true;
@@ -189,12 +237,24 @@ impl EttinApp {
         };
         let id = doc.id;
         let language = doc.syntax.clone();
-        let table = self.table_shown(self.active);
+        let plugins: Vec<Viewer> = self
+            .plugins
+            .viewers()
+            .map(|(run, ..)| Viewer::Plugin(run))
+            .collect();
+        let open: BTreeSet<Viewer> = BUILT_IN
+            .iter()
+            .chain(&plugins)
+            .copied()
+            .filter(|&v| self.viewer_open(v))
+            .collect();
         let tab = ActiveTab {
             id,
             language: &language,
-            open: [self.markdown_preview.shown, self.json_tree.open, table],
-            table_hidden: !table && self.tables.contains_key(&id),
+            suited: self.viewer_for_language(&language),
+            table_hidden: !open.contains(&Viewer::Table) && self.tables.contains_key(&id),
+            open,
+            plugins,
         };
         let mut autoview = std::mem::take(&mut self.autoview);
         let changes = autoview.step(&tab, |v| self.viewer_allowed(v));
@@ -202,6 +262,18 @@ impl EttinApp {
         for (viewer, open) in changes {
             self.set_viewer(viewer, open);
         }
+    }
+
+    /// The viewer for a language: the built-in one, or else a running
+    /// plugin's. Of several plugins, one that may open by itself goes first.
+    fn viewer_for_language(&self, language: &str) -> Option<Viewer> {
+        viewer_for(language).or_else(|| {
+            self.plugins
+                .viewers()
+                .filter(|(_, _, v)| v.suits(language))
+                .min_by_key(|(_, p, v)| !self.settings.plugin_viewer_on(&p.id, &v.id))
+                .map(|(run, ..)| Viewer::Plugin(run))
+        })
     }
 
     /// The active tab, when it is text: not bytes, a workbook or Welcome.
@@ -218,7 +290,7 @@ impl EttinApp {
     }
 
     fn suited_viewer(&self) -> Option<Viewer> {
-        viewer_for(&self.text_tab()?.syntax)
+        self.viewer_for_language(&self.text_tab()?.syntax)
     }
 
     fn viewer_open(&self, viewer: Viewer) -> bool {
@@ -226,6 +298,7 @@ impl EttinApp {
             Viewer::MarkdownPreview => self.markdown_preview.shown,
             Viewer::JsonTree => self.json_tree.open,
             Viewer::Table => self.table_shown(self.active),
+            Viewer::Plugin(run) => self.plugins.viewer_open(run),
         }
     }
 
@@ -257,6 +330,14 @@ impl EttinApp {
             // An empty tab has nothing to show yet, and is there to type in.
             Viewer::JsonTree => s.auto_json_tree && (1..=TREE_MAX_BYTES).contains(&bytes),
             Viewer::Table => s.auto_table_view && (1..=TABLE_MAX_BYTES).contains(&bytes),
+            // What is too big is up to the plugin.
+            Viewer::Plugin(run) => {
+                bytes > 0
+                    && self
+                        .plugins
+                        .viewers()
+                        .any(|(r, p, v)| r == run && s.plugin_viewer_on(&p.id, &v.id))
+            }
         }
     }
 
@@ -273,6 +354,7 @@ impl EttinApp {
             }
             Viewer::Table if open => self.show_as_table(),
             Viewer::Table => self.hide_clean_table(self.active),
+            Viewer::Plugin(run) => self.plugins.set_viewer(run, open),
         }
     }
 
@@ -304,7 +386,7 @@ impl EttinApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Viewer::{JsonTree, MarkdownPreview, Table};
+    use Viewer::{JsonTree, MarkdownPreview, Plugin, Table};
 
     const NOTHING: [(Viewer, bool); 0] = [];
 
@@ -312,20 +394,29 @@ mod tests {
     #[derive(Default)]
     struct App {
         view: AutoView,
-        panels: [bool; 2],
+        panels: BTreeSet<Viewer>,
         /// Tab ids with a table, and whether it shows.
         tables: HashMap<u64, bool>,
         off: Vec<Viewer>,
+        /// The running plugins' viewers, with the language each is for.
+        plugins: Vec<(Viewer, &'static str)>,
     }
 
     impl App {
         /// One frame with tab `id` active; returns what opened and closed.
         fn frame(&mut self, id: u64, language: &str) -> Vec<(Viewer, bool)> {
             let table = self.tables.get(&id).copied();
+            let mut open = self.panels.clone();
+            if table == Some(true) {
+                open.insert(Table);
+            }
+            let plugin = self.plugins.iter().find(|(_, l)| *l == language);
             let tab = ActiveTab {
                 id,
                 language,
-                open: [self.panels[0], self.panels[1], table == Some(true)],
+                suited: viewer_for(language).or(plugin.map(|(v, _)| *v)),
+                open,
+                plugins: self.plugins.iter().map(|(v, _)| *v).collect(),
                 table_hidden: table == Some(false),
             };
             let changes = self.view.step(&tab, |v| !self.off.contains(&v));
@@ -334,10 +425,20 @@ mod tests {
                     Table => {
                         self.tables.insert(id, open);
                     }
-                    panel => self.panels[panel as usize] = open,
+                    panel if open => self.open(panel),
+                    panel => self.close(panel),
                 }
             }
             changes
+        }
+
+        /// As the user does it, between frames.
+        fn open(&mut self, panel: Viewer) {
+            self.panels.insert(panel);
+        }
+
+        fn close(&mut self, panel: Viewer) {
+            self.panels.remove(&panel);
         }
     }
 
@@ -378,7 +479,7 @@ mod tests {
     fn a_closed_viewer_stays_closed_on_its_tab() {
         let mut app = App::default();
         app.frame(1, "JSON");
-        app.panels[JsonTree as usize] = false;
+        app.close(JsonTree);
         assert_eq!(app.frame(1, "JSON"), NOTHING);
         // Another JSON tab still opens it; coming back closes it again.
         assert_eq!(app.frame(2, "JSON"), [(JsonTree, true)]);
@@ -388,7 +489,7 @@ mod tests {
         // Until the language changes, or the tab is closed and opened again.
         app.frame(1, "Rust");
         assert_eq!(app.frame(1, "JSON"), [(JsonTree, true)]);
-        app.panels[JsonTree as usize] = false;
+        app.close(JsonTree);
         app.frame(1, "JSON");
         app.view.forget(1);
         assert_eq!(app.frame(3, "JSON"), [(JsonTree, true)]);
@@ -396,22 +497,113 @@ mod tests {
     }
 
     #[test]
-    fn a_viewer_opened_by_hand_stays() {
+    fn a_viewer_opened_on_another_language_stays() {
         let mut app = App::default();
-        app.frame(1, "Rust");
-        app.panels[MarkdownPreview as usize] = true;
-        assert_eq!(app.frame(1, "Rust"), NOTHING);
-        assert_eq!(app.frame(2, "Markdown"), NOTHING);
-        assert_eq!(app.frame(1, "Rust"), NOTHING);
-        assert!(app.panels[MarkdownPreview as usize]);
-        // Closed and opened again by hand, it's the user's too.
-        app.frame(3, "JSON");
-        app.panels[JsonTree as usize] = false;
-        app.frame(3, "JSON");
-        app.panels[JsonTree as usize] = true;
-        app.frame(3, "JSON");
-        assert_eq!(app.frame(1, "Rust"), NOTHING);
-        assert!(app.panels[JsonTree as usize]);
+        app.frame(1, "Plain Text");
+        app.open(MarkdownPreview);
+        assert_eq!(app.frame(1, "Plain Text"), NOTHING);
+        assert_eq!(app.frame(2, "Rust"), NOTHING);
+        assert_eq!(app.frame(3, "JSON"), [(JsonTree, true)]);
+        assert_eq!(app.frame(1, "Plain Text"), [(JsonTree, false)]);
+        assert!(app.panels.contains(&MarkdownPreview));
+        // On a tab it's for, it's like one that opened by itself.
+        assert_eq!(app.frame(4, "Markdown"), NOTHING);
+        assert_eq!(app.frame(1, "Plain Text"), [(MarkdownPreview, false)]);
+        assert_eq!(app.frame(4, "Markdown"), [(MarkdownPreview, true)]);
+    }
+
+    #[test]
+    fn a_viewer_opened_on_its_own_language_follows_the_tab() {
+        let mut app = App::default();
+        app.frame(1, "JSON");
+        app.close(JsonTree);
+        app.frame(1, "JSON");
+        // Opening it again takes back closing it.
+        app.open(JsonTree);
+        assert_eq!(app.frame(1, "JSON"), NOTHING);
+        assert_eq!(app.frame(2, "Rust"), [(JsonTree, false)]);
+        assert_eq!(app.frame(1, "JSON"), [(JsonTree, true)]);
+        app.close(JsonTree);
+        app.frame(1, "JSON");
+        app.frame(2, "Rust");
+        assert_eq!(app.frame(1, "JSON"), NOTHING);
+    }
+
+    /// Switched off in Preferences, a viewer still comes back on the tab it
+    /// was opened on by hand, and only there.
+    #[test]
+    fn a_switched_off_viewer_follows_the_tab_it_was_opened_on() {
+        let mut app = App {
+            off: vec![JsonTree],
+            ..Default::default()
+        };
+        assert_eq!(app.frame(1, "JSON"), NOTHING);
+        app.open(JsonTree);
+        assert_eq!(app.frame(1, "JSON"), NOTHING);
+        assert_eq!(app.frame(2, "Rust"), [(JsonTree, false)]);
+        assert_eq!(app.frame(3, "JSON"), NOTHING);
+        assert_eq!(app.frame(1, "JSON"), [(JsonTree, true)]);
+        assert_eq!(app.frame(3, "JSON"), [(JsonTree, false)]);
+        app.frame(1, "JSON");
+        app.close(JsonTree);
+        app.frame(1, "JSON");
+        app.frame(2, "Rust");
+        assert_eq!(app.frame(1, "JSON"), NOTHING);
+    }
+
+    #[test]
+    fn plugin_viewers_follow_the_tab() {
+        let hl7 = Plugin(1);
+        let mut app = App {
+            // The built-in viewer wins for JSON.
+            plugins: vec![(hl7, "HL7"), (Plugin(2), "JSON")],
+            ..Default::default()
+        };
+        assert_eq!(app.frame(1, "HL7"), [(hl7, true)]);
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
+        assert_eq!(app.frame(2, "JSON"), [(hl7, false), (JsonTree, true)]);
+        assert_eq!(app.frame(1, "HL7"), [(JsonTree, false), (hl7, true)]);
+        // Closing its panels counts as closing it.
+        app.close(hl7);
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
+        app.frame(3, "Rust");
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
+        // The plugin's own command opens its panels.
+        app.open(hl7);
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
+        assert_eq!(app.frame(3, "Rust"), [(hl7, false)]);
+        assert_eq!(app.frame(1, "HL7"), [(hl7, true)]);
+        // Not on a tab it isn't for.
+        app.frame(3, "Rust");
+        app.open(hl7);
+        assert_eq!(app.frame(3, "Rust"), NOTHING);
+        assert_eq!(app.frame(4, "Plain Text"), NOTHING);
+        assert!(app.panels.contains(&hl7));
+    }
+
+    #[test]
+    fn plugin_viewers_come_and_go_with_their_plugin() {
+        let mut app = App::default();
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
+        // The plugin starts after the tab opened.
+        app.plugins = vec![(Plugin(1), "HL7")];
+        assert_eq!(app.frame(1, "HL7"), [(Plugin(1), true)]);
+        // It stops, and its panels go: the user didn't close them.
+        app.plugins.clear();
+        app.close(Plugin(1));
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
+        assert!(app.view.open.is_empty() && app.view.managed.is_empty());
+        app.plugins = vec![(Plugin(2), "HL7")];
+        assert_eq!(app.frame(1, "HL7"), [(Plugin(2), true)]);
+        // Restarted between two looks.
+        app.close(Plugin(2));
+        app.plugins = vec![(Plugin(3), "HL7")];
+        assert_eq!(app.frame(1, "HL7"), [(Plugin(3), true)]);
+        // A tab where the user closed it stays that way.
+        app.close(Plugin(3));
+        app.frame(1, "HL7");
+        app.plugins = vec![(Plugin(4), "HL7")];
+        assert_eq!(app.frame(1, "HL7"), NOTHING);
     }
 
     #[test]
@@ -425,13 +617,14 @@ mod tests {
         assert_eq!(app.frame(1, "CSV"), NOTHING);
         app.frame(2, "Rust");
         assert_eq!(app.frame(1, "CSV"), NOTHING);
-        // Another language puts an automatic table away, not the user's.
+        // Another language puts a table away, whoever opened it.
         assert_eq!(app.frame(1, "TSV"), [(Table, true)]);
         assert_eq!(app.frame(1, "Plain Text"), [(Table, false)]);
         app.tables.insert(2, true);
         app.frame(2, "Rust");
-        assert_eq!(app.frame(2, "CSV"), NOTHING);
         assert_eq!(app.frame(2, "Plain Text"), NOTHING);
+        assert_eq!(app.frame(2, "CSV"), NOTHING);
+        assert_eq!(app.frame(2, "Plain Text"), [(Table, false)]);
     }
 
     #[test]
@@ -449,12 +642,14 @@ mod tests {
     #[test]
     fn switched_off_or_too_big_opens_nothing() {
         let mut app = App {
-            off: vec![Table, JsonTree],
+            off: vec![Table, JsonTree, Plugin(1)],
+            plugins: vec![(Plugin(1), "HL7")],
             ..Default::default()
         };
         assert_eq!(app.frame(1, "CSV"), NOTHING);
         assert_eq!(app.frame(2, "JSON"), NOTHING);
-        assert_eq!(app.frame(3, "Markdown"), [(MarkdownPreview, true)]);
+        assert_eq!(app.frame(3, "HL7"), NOTHING);
+        assert_eq!(app.frame(4, "Markdown"), [(MarkdownPreview, true)]);
     }
 
     /// A new tab that starts in JSON is empty, so nothing opens until text
@@ -471,7 +666,7 @@ mod tests {
         app.view.look_again();
         assert_eq!(app.frame(1, "JSON"), [(JsonTree, true)]);
         // A viewer the user closed stays closed.
-        app.panels[JsonTree as usize] = false;
+        app.close(JsonTree);
         app.frame(1, "JSON");
         app.view.look_again();
         assert_eq!(app.frame(1, "JSON"), NOTHING);

@@ -56,8 +56,11 @@ example)**; it has no shortcut.
 
 HL7 v2 is the message format hospitals use to pass patient, order and result
 data between systems. Open a message (or choose **Plugins > HL7 Viewer > Open
-Sample HL7 Message**), then **Show or Hide HL7 Viewer**
-(<kbd>Ctrl+Alt+H</kbd>):
+Sample HL7 Message**), or paste one into a new tab, and the viewer opens by
+itself, like the [built-in viewers](view.md#viewers-that-open-by-themselves);
+it closes on tabs that aren't HL7. **Show or Hide HL7 Viewer**
+(<kbd>Ctrl+Alt+H</kbd>) or **View > Toggle Viewer** (<kbd>Ctrl+Alt+W</kbd>)
+opens and closes it by hand. Version 1.2.0 needs Ettin Edit 2.9.1.
 
 - A tree on the right shows the message's segments, fields, repetitions,
   components and subcomponents. It follows the caret, and clicking a node

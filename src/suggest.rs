@@ -249,6 +249,9 @@ pub fn minified_language(text: &str, full_len: usize) -> Option<&'static str> {
 /// grammar's name. Only clear cases count: prose and code stay Plain Text.
 pub fn pasted_language(text: &str, full_len: usize) -> Option<&'static str> {
     let cut = full_len > text.len();
+    if is_hl7(text) {
+        return Some("HL7");
+    }
     if is_json(text, cut) {
         return Some("JSON");
     }
@@ -261,6 +264,14 @@ pub fn pasted_language(text: &str, full_len: usize) -> Option<&'static str> {
         _ => text,
     };
     separated_language(lines).or_else(|| is_markdown(lines).then_some("Markdown"))
+}
+
+/// An HL7 v2 message, file or batch. Stricter than
+/// [`crate::table::hl7::looks_like`], which takes any separator: prose can
+/// start with "MSH is".
+fn is_hl7(text: &str) -> bool {
+    let text = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    ["MSH|", "FHS|", "BHS|"].iter().any(|h| text.starts_with(h))
 }
 
 /// A JSON object or list with something in it. `[1]` is as likely a
@@ -592,6 +603,35 @@ mod tests {
         let items = "<b>1</b>".repeat(20_000);
         let big = format!("<?xml version=\"1.0\"?><a>{items}</a>");
         assert_eq!(pasted_language(scan_part(&big), big.len()), Some("XML"));
+    }
+
+    #[test]
+    fn pasted_hl7_is_found() {
+        let message = "MSH|^~\\&|APP|FAC|||20260101||ADT^A01|1|P|2.5.1\nPID|1||42||Doe^Jane\n";
+        for text in [
+            message.to_owned(),
+            format!("\u{feff}{message}"),
+            format!("\n \t{message}"),
+            message.replace('\n', "\r"),
+            format!("FHS|^~\\&|APP\n{message}"),
+            format!("BHS|^~\\&|APP\n{message}"),
+            // The commas would make this CSV.
+            "MSH|^~\\&|A,B\nPID|1,2\nPV1|1,2\n".to_owned(),
+        ] {
+            assert_eq!(pasted(&text), Some("HL7"), "{text:?}");
+        }
+        for text in [
+            "MSH",
+            "MSH is the first segment.",
+            "The MSH| segment",
+            "PID|1||42\n",
+            "msh|a",
+        ] {
+            assert_eq!(pasted(text), None, "{text:?}");
+        }
+        // The name is the bundled grammar's.
+        let names = crate::highlight::tests::shared().language_names();
+        assert!(names.iter().any(|n| n == "HL7"));
     }
 
     #[test]

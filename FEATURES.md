@@ -21,6 +21,18 @@ the [README](README.md#whats-new), which always covers the latest two releases.
 
 ## Release history
 
+### 2.9.1: Plugin viewers open by themselves
+
+With the HL7 Viewer sample, opening a `.hl7` file didn't open the viewer, switching to another tab left it open ("This tab doesn't look like an HL7 v2 message"), and HL7 pasted into a new tab stayed Plain Text. Plugins can now be viewers like the built-in ones ([Viewers](docs/manual/src/plugin-guide.md#viewers)).
+
+- [x] **Plugin viewers**: `ettin.viewer(title, languages, open, close)` in Python and JavaScript (`viewers.register`), one per plugin. Ettin Edit opens and closes them with the tab as it does the built-in viewers, with `viewer.open` and `viewer.close` requests the plugin answers once its panels are shown or closed. A plugin viewer is open while the plugin shows a panel, so the plugin's own command and the user closing its panels count; the built-in viewer wins for the same language. Plugin API version 3
+- [x] **Preferences > Editing > Pasting and viewers**: a switch for each running plugin's viewer, on by default and kept while the plugin isn't running
+- [x] **Toggle Viewer** (<kbd>Ctrl+Alt+W</kbd>) opens and closes plugin viewers too
+- [x] **Viewers opened by hand on their own language** (`src/app/autoview.rs`): one opened on a tab it's for now closes on tabs it isn't for and comes back with its tab, even when switched off in Preferences; one opened on a tab it isn't for still stays open. A table shown by hand is put away when the tab's language changes from CSV or TSV
+- [x] **HL7 on paste**: text starting with `MSH|`, `FHS|` or `BHS|` pasted into an empty tab becomes HL7 ([Pasted text](docs/manual/src/languages.md#pasted-text))
+- [x] **HL7 Viewer sample 1.2.0**: opens by itself on HL7 tabs and closes on others; Show or Hide HL7 Viewer (<kbd>Ctrl+Alt+H</kbd>) still works, and Open Sample HL7 Message opens the sample as HL7. Needs Ettin Edit 2.9.1
+- [x] New text in all four interface languages
+
 ### 2.9.0: Viewers that open themselves
 
 Markdown, JSON and CSV files open with the viewer made for them, and the languages you use most stay within reach ([Viewers that open by themselves](docs/manual/src/view.md#viewers-that-open-by-themselves)).

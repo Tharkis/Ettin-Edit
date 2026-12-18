@@ -21,12 +21,12 @@
     {
       "id": "hl7-viewer",
       "name": "HL7 Viewer",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Browse HL7 v2 messages as a tree of segments, fields and components, inspect any field (name, data type, optionality, repeatability) and change its value. Its Explode HL7 Segments transform puts each field on its own line, named. Open sample.hl7 to try it. A sample plugin in Python.",
       "author": "Ettin Edit",
       "homepage": "https://github.com/Tharkis/Ettin-Edit/tree/main/plugins/samples/hl7-viewer",
       "download": "https://github.com/Tharkis/Ettin-Edit/releases/latest/download/hl7-viewer.zip",
-      "min_app_version": "2.3.0"
+      "min_app_version": "2.9.1"
     },
     {
       "id": "markdown-preview",

@@ -114,7 +114,7 @@ impl EttinApp {
         );
     }
 
-    /// Handles what plugins sent, and sends them events. Called each frame.
+    /// Handles what plugins sent. Called each frame.
     pub(super) fn plugins_frame(&mut self, ctx: &egui::Context) {
         let start = Instant::now();
         loop {
@@ -146,12 +146,13 @@ impl EttinApp {
         self.plugins.publish_transforms();
         self.drop_stopped_plugin_marks();
         self.finish_installs(ctx);
-        self.plugin_events(ctx);
     }
 
     /// Works out which documents opened, closed, changed or got focus, and
-    /// tells the plugins that asked.
-    fn plugin_events(&mut self, ctx: &egui::Context) {
+    /// tells the plugins that asked. Called each frame, after the viewers
+    /// opened and closed: a plugin's viewer that closes with a tab doesn't
+    /// get to show the next one first.
+    pub(super) fn plugin_events(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
         let current: Seen = self
             .docs
@@ -1204,6 +1205,10 @@ impl EttinApp {
             let _ = crate::plugins::store::to_trash(&data);
         }
         self.settings.plugins.remove(id);
+        let viewers = crate::plugins::Viewer::key(id, "");
+        self.settings
+            .plugin_viewers_off
+            .retain(|k| !k.starts_with(&viewers));
         self.settings.save();
         self.reload_plugins(now);
         self.notice = Some(Notice {

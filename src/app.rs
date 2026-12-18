@@ -3808,6 +3808,11 @@ impl EttinApp {
             let languages = self.languages.clone();
             let themes: Vec<String> = self.themes.iter().map(|t| t.name.clone()).collect();
             let before = self.settings.clone();
+            self.prefs.plugin_viewers = self
+                .plugins
+                .viewers()
+                .map(|(_, p, v)| (p.id.clone(), v.clone()))
+                .collect();
             let events = self
                 .prefs
                 .ui(ctx, &mut self.settings, &languages, &themes, &palette);
@@ -4096,6 +4101,7 @@ impl eframe::App for EttinApp {
         self.start_plugins(&ctx);
         self.plugins_frame(&ctx);
         self.autoview_frame();
+        self.plugin_events(&ctx);
         self.markdown_preview_frame(&ctx);
         let palette = self.palette();
 

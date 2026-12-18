@@ -37,7 +37,7 @@ from collections.abc import MutableMapping
 
 __all__ = [
     "EttinError", "TransformError", "Document", "Selection", "ui",
-    "command", "transform", "on", "on_panel", "run",
+    "command", "transform", "viewer", "on", "on_panel", "run",
     "active", "documents", "open_file", "new_document",
     "message", "prompt", "choose", "status", "set_clipboard", "run_action", "log",
     "show_panel", "close_panel", "call", "notify", "info",
@@ -53,6 +53,7 @@ _next_id = 0
 _queue = deque()
 _commands = {}
 _transforms = {}
+_viewers = {}
 _handlers = {}
 _panel_handlers = {}
 #: What Ettin Edit sent at start: plugin id, Ettin Edit version, API version
@@ -435,6 +436,19 @@ def transform(title, options=None, id=None, languages=None):
     return decorate
 
 
+def viewer(title, languages, open, close, id=None):
+    """Makes your panels the viewer for languages, like ["HL7"] (names from
+    the Language menu). Ettin Edit calls open() when the user goes to a tab
+    in one of them and close() when they go to another tab: show and close
+    your panels there. The viewer counts as open while your plugin has a
+    panel, however it was opened. A plugin can have one viewer. Needs Ettin
+    Edit 2.9.1."""
+    vid = id or title
+    _viewers[vid] = (open, close)
+    langs = [languages] if isinstance(languages, str) else languages
+    call("viewers.register", id=vid, title=title, languages=list(langs))
+
+
 EVENTS = ("opened", "saved", "closed", "activated", "changed", "caret", "shutdown",
           "settings.changed")
 
@@ -599,6 +613,18 @@ def _run_transform(msg):
         }})
 
 
+def _run_viewer(msg, opening):
+    """Answers a viewer.open or viewer.close request, once the panels have
+    opened or closed."""
+    hooks = _viewers.get((msg.get("params") or {}).get("id"))
+    try:
+        if hooks:
+            hooks[0 if opening else 1]()
+    except Exception:
+        _report()
+    _send({"id": msg["id"], "result": None})
+
+
 def _dispatch(msg):
     """Handles one message from Ettin Edit. Returns False to stop."""
     method = msg.get("method")
@@ -608,6 +634,8 @@ def _dispatch(msg):
         settings._values = dict(params.get("settings") or {})
     elif method == "transform.run" and "id" in msg:
         _run_transform(msg)
+    elif method in ("viewer.open", "viewer.close") and "id" in msg:
+        _run_viewer(msg, method == "viewer.open")
     elif method == "command":
         fn = _commands.get(params.get("id"))
         if fn:
