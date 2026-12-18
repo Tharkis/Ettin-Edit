@@ -87,6 +87,7 @@ macro_rules! section_fields {
                 auto_markdown_preview,
                 auto_json_tree,
                 auto_table_view,
+                plugin_viewers_off,
                 auto_close,
                 close_tags,
                 smart_indent,
@@ -174,6 +175,8 @@ pub struct PrefsDialog {
     languages: Vec<crate::i18n::Language>,
     /// The language picked to add a per-language setting for.
     add_language: String,
+    /// The running plugins' viewers, each with its plugin's id.
+    pub plugin_viewers: Vec<(String, crate::plugins::Viewer)>,
 }
 
 /// Draws one setting at a time, leaving out those the search doesn't match.
@@ -440,7 +443,7 @@ impl PrefsDialog {
                 Section::Appearance => {
                     self.appearance(ui, &mut form, settings, themes, palette, events)
                 }
-                Section::Editing => editing(ui, &mut form, settings),
+                Section::Editing => editing(ui, &mut form, settings, &self.plugin_viewers),
                 Section::Languages => self.languages_section(ui, &mut form, settings, languages),
                 Section::Transform => transform(ui, &mut form, settings),
                 Section::Files => files(ui, &mut form, settings, languages, events),
@@ -925,7 +928,12 @@ fn language_overrides(
     });
 }
 
-fn editing(ui: &mut Ui, form: &mut Form, settings: &mut Settings) {
+fn editing(
+    ui: &mut Ui,
+    form: &mut Form,
+    settings: &mut Settings,
+    plugin_viewers: &[(String, crate::plugins::Viewer)],
+) {
     form.heading(t!("prefs-show"));
     form.check(
         ui,
@@ -1009,6 +1017,24 @@ fn editing(ui: &mut Ui, form: &mut Form, settings: &mut Settings) {
         &t!("prefs-auto-table-view"),
         "viewer viewers open automatically autoload grid columns",
     );
+    for (plugin, viewer) in plugin_viewers {
+        let was = settings.plugin_viewer_on(plugin, &viewer.id);
+        let mut on = was;
+        let label = t!(
+            "prefs-auto-plugin-viewer",
+            title = viewer.title.clone(),
+            languages = viewer.languages.join(", ")
+        );
+        form.check(
+            ui,
+            &mut on,
+            &label,
+            "viewer viewers open automatically autoload panel plugin",
+        );
+        if on != was {
+            settings.set_plugin_viewer(plugin, &viewer.id, on);
+        }
+    }
     form.heading(t!("prefs-typing"));
     form.check(
         ui,
@@ -1433,9 +1459,11 @@ mod tests {
         // The viewer and paste switches are Editing's.
         now.auto_json_tree = false;
         now.format_pasted = false;
+        now.set_plugin_viewer("hl7-viewer", "hl7", false);
         assert!(!same_section(Section::Editing, &opened, &now));
         copy_section(Section::Editing, &mut now, &Settings::default());
         assert!(now.auto_json_tree && now.format_pasted);
+        assert!(now.plugin_viewer_on("hl7-viewer", "hl7"));
 
         // Reset Section only touches its own section.
         now.tab_width = 2;
@@ -1474,6 +1502,10 @@ mod tests {
             prefs.show(&settings);
             prefs.search = search.to_owned();
             prefs.fonts = Some(Vec::new());
+            prefs.plugin_viewers = vec![(
+                "hl7-viewer".into(),
+                crate::plugins::Viewer::new("hl7", "HL7 Viewer", &["HL7", "FHIR"]),
+            )];
             let mut draw = |ui: &mut Ui| {
                 let mut events = Vec::new();
                 prefs.sections(
@@ -1514,6 +1546,7 @@ mod tests {
             "Open the Markdown Preview for Markdown",
             "Open the JSON Tree for JSON",
             "Open the table view for CSV and TSV",
+            "Open HL7 Viewer for HL7, FHIR",
         ] {
             assert!(viewers.iter().any(|t| t == label), "{viewers:?}");
         }

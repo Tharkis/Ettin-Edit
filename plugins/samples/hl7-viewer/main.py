@@ -5,9 +5,10 @@ The right panel shows the message as a tree: segments, then fields,
 repetitions, components and subcomponents (empty ones are hidden). The
 bottom panel inspects the piece that is clicked in the tree or under the
 caret: its name, data type, optionality and so on from an HL7 v2.5.1
-dictionary, and a box to change its value. It also adds a transform,
-Explode HL7 Segments (Transform > Plugin Transforms), which puts each field
-on its own line with its name.
+dictionary, and a box to change its value. The panels open by themselves on
+HL7 tabs (ettin.viewer). It also adds a transform, Explode HL7 Segments
+(Transform > Plugin Transforms), which puts each field on its own line with
+its name.
 
 The parser is in hl7.py and the dictionary in hl7_defs.py; neither knows
 about the editor, so they can be tested on their own (test_hl7.py).
@@ -32,7 +33,7 @@ TREE = "hl7-tree"
 INSPECTOR = "hl7-inspector"
 
 state = {
-    "shown": False,        # The user turned the viewer on.
+    "shown": False,        # The viewer is open.
     "inspector": True,     # The user hasn't closed the inspector.
     "doc": None,           # Id of the document that was parsed.
     "title": "",           # Its tab title.
@@ -495,16 +496,31 @@ def designation_for_caret():
     return hl7.designation(parsed, parsed.visible(path)) if path else None
 
 
+def show():
+    """Shows the panels for the active tab; the inspector only if the user
+    hasn't closed it."""
+    state["shown"] = True
+    refresh(force=True)
+
+
+def hide():
+    state["shown"] = False
+    state.update(doc=None, parsed=None, selected=None, tree_sent=None)
+    ettin.close_panel(TREE)
+    ettin.close_panel(INSPECTOR)
+
+
+# Ettin Edit opens the viewer on HL7 tabs and closes it on others.
+ettin.viewer("HL7 Viewer", ["HL7"], open=show, close=hide, id="hl7")
+
+
 @ettin.command("Show or Hide HL7 Viewer", shortcut="Ctrl+Alt+H", icon="heartbeat")
 def toggle():
-    state["shown"] = not state["shown"]
     if state["shown"]:
-        state["inspector"] = True
-        refresh(force=True)
+        hide()
     else:
-        state.update(doc=None, parsed=None, selected=None, tree_sent=None)
-        ettin.close_panel(TREE)
-        ettin.close_panel(INSPECTOR)
+        state["inspector"] = True
+        show()
 
 
 @ettin.command("Open Sample HL7 Message")
@@ -512,7 +528,7 @@ def open_sample():
     # A copy in a new tab, so editing it leaves the plugin's folder alone.
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample.hl7")
     with open(path, encoding="utf-8", newline="") as f:
-        ettin.new_document(f.read())
+        ettin.new_document(f.read(), language="HL7")
     if not state["shown"]:
         toggle()
 

@@ -421,6 +421,7 @@ Python names are shown first, JavaScript names second.
 |--------|------------|--------------|
 | `@transform(title, options=None, id=None, languages=None)` | `transform(title, options, fn, {id, languages})` | Adds a transform (see [Transforms](#transforms)). |
 | `@command(title, shortcut=None, id=None, icon=None)` | `command(title, fn, {shortcut, id, icon})` | Adds a command to the Plugins menu, with an optional shortcut and toolbar icon. |
+| `viewer(title, languages, open, close, id=None)` | `viewer(title, languages, {open, close, id})` | Makes your panels the viewer for some languages (see [Viewers](#viewers)). |
 | `@on(event)` | `on(event, fn)` | Calls the handler with a `Document` when the event happens. |
 | `run()` | (not needed) | Handles commands and events until Ettin Edit stops the plugin. |
 
@@ -640,6 +641,54 @@ text changes, so the reader can still scroll it by hand.
 Updating a panel keeps what the user typed in a field, unless you send a
 different `value` for it.
 
+## Viewers
+
+A plugin whose panels show one kind of file can make them that file's
+viewer, like the built-in [viewers that open by
+themselves](view.md#viewers-that-open-by-themselves). Ettin Edit then opens
+them when the user goes to a tab in one of its languages, and closes them on
+other tabs:
+
+```python
+def show():
+    ettin.show_panel("tree", "HL7 Viewer", build_items(ettin.active()))
+
+def hide():
+    ettin.close_panel("tree")
+
+ettin.viewer("HL7 Viewer", ["HL7"], open=show, close=hide)
+```
+
+```js
+ettin.viewer('HL7 Viewer', ['HL7'], {
+  open: async () => ettin.showPanel('tree', { title: 'HL7 Viewer', items: await buildItems() }),
+  close: () => ettin.closePanel('tree'),
+});
+```
+
+`languages` are names from the Language menu. `open` shows your panels for
+the active tab and `close` closes them; neither takes an argument. Keep
+updating the panels from your `activated` and `changed` handlers as before.
+
+- The viewer counts as **open while your plugin shows any panel**, however
+  it was opened. A command of yours that shows the panels opens the viewer,
+  and the user closing them closes it.
+- Ettin Edit treats it like a built-in viewer: closed by the user, it stays
+  closed on that tab; opened on a tab of one of its languages, it closes on
+  other tabs and comes back with that tab. **View > Toggle Viewer**
+  (<kbd>Ctrl+Alt+W</kbd>) opens and closes it.
+- The built-in viewer wins for Markdown, JSON, CSV and TSV.
+- The user can stop it opening by itself in **Settings > Preferences >
+  Editing > Pasting and viewers**, where it's listed as *Open (title) for
+  (languages)*.
+- A plugin can have one viewer. The optional `id` (the title by default)
+  names it in the user's settings, so keep it the same when you rename the
+  title.
+- If `open` shows no panel, or raises an error, the viewer counts as closed
+  on that tab, as if the user had closed it.
+
+Viewers need Ettin Edit 2.9.1 (plugin API 3).
+
 ## The protocol
 
 You can write a plugin in another language by speaking the protocol
@@ -652,7 +701,7 @@ plugins with `node main.js`, in the plugin's folder.
 Ettin Edit sends these notifications:
 
 - `initialize` `{plugin, ettin, api, language, settings, dataDir}`. Always
-  first. `api` is 2 since Ettin Edit 2.3 (1 before). `language` is the
+  first. `api` is 3 since Ettin Edit 2.9.1, 2 since 2.3 and 1 before. `language` is the
   interface language, like `en` or `de`; `settings` the plugin's settings and
   `dataDir` its folder.
 - `command` `{id}`.
@@ -667,6 +716,7 @@ the active tab.
 |--------|--------|--------|
 | `commands.register` | `id, title, shortcut?, icon?` | `{shortcut, warning}` |
 | `transforms.register` | `id, title, options?, languages?` | |
+| `viewers.register` | `id?, title, languages` | `{id}`; an error for a second viewer |
 | `settings.get` | | the settings object |
 | `settings.set` | `values` | the settings saved |
 | `marks.set` | `doc?, id, ranges: [[start, end]], style?, color?, message?` | |
@@ -700,11 +750,17 @@ Notifications the plugin can send: `log` `{text, level?}`, `error`
 `{}`, which says the plugin has registered its commands and transforms (a
 recipe run from the command line waits for it, up to 10 seconds).
 
-Ettin Edit sends requests (with an `id`) for transforms, and the plugin
-answers each with a result or an error:
+Ettin Edit sends requests (with an `id`) for transforms and viewers, and
+the plugin answers each with a result or an error:
 
 - `transform.run` `{id, text, options}`: answer `{"text": "..."}`, or an
   error whose `data` may hold `line` and `column` (from 1) in the text.
+- `viewer.open` and `viewer.close` `{id}` (the viewer's id): show or close
+  the panels, then answer `null`. These are requests rather than
+  notifications so Ettin Edit knows when the panels are there: until the
+  answer comes, it counts the viewer as open (or closed) as it asked, and
+  then by whether the plugin has a panel. Handle them in the order they
+  come, and always answer, or the user closing the panels isn't noticed.
 
 A plugin should answer any other request it doesn't know with error
 `-32601`.

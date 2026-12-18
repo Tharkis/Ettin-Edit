@@ -88,8 +88,8 @@ end-of-line symbols and invisible characters, indent guides, and the
 as in the [View menu](view.md#what-the-editor-shows).
 
 **Pasting and viewers**: what happens when you paste into an empty tab, and
-which viewers open by themselves for their kind of file. All five are on by
-default. See [Pasted text](languages.md#pasted-text) and
+which viewers open by themselves for their kind of file. All of them are on
+by default. See [Pasted text](languages.md#pasted-text) and
 [Viewers that open by themselves](view.md#viewers-that-open-by-themselves).
 
 - **Detect the language of pasted text**
@@ -97,6 +97,9 @@ default. See [Pasted text](languages.md#pasted-text) and
 - **Open the Markdown Preview for Markdown**
 - **Open the JSON Tree for JSON**
 - **Open the table view for CSV and TSV**
+- **Open (viewer) for (languages)**, one for each running plugin that has a
+  viewer, such as **Open HL7 Viewer for HL7**. Also on by default; the
+  choice is kept while the plugin isn't running.
 
 **Typing**
 

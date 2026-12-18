@@ -36,8 +36,9 @@ use panel::{Item, Panel, PanelEvent, Position};
 use process::{Proc, ProcEvent, Waker};
 
 /// The version of the plugin API, sent to plugins at start. 2 (Ettin Edit
-/// 2.3) added transforms, settings, marks, status items and `choose`.
-pub const API_VERSION: u32 = 2;
+/// 2.3) added transforms, settings, marks, status items and `choose`; 3
+/// (2.9.1) added viewers.
+pub const API_VERSION: u32 = 3;
 
 pub const SDK_PYTHON: &str = include_str!("../../plugins/sdk/ettin.py");
 pub const SDK_JS: &str = include_str!("../../plugins/sdk/ettin.js");
@@ -200,6 +201,45 @@ impl Transform {
     }
 }
 
+/// A plugin's panels as the viewer for some languages: Ettin Edit asks the
+/// plugin to open and close it as tabs change (see `app/autoview.rs`). It
+/// counts as open while the plugin has a panel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Viewer {
+    pub id: String,
+    pub title: String,
+    /// Language names, as in the Language menu.
+    pub languages: Vec<String>,
+    /// The `viewer.open` and `viewer.close` requests not answered yet.
+    asks: Vec<u64>,
+    /// What the last one asked for.
+    asked_open: bool,
+}
+
+impl Viewer {
+    pub fn new(id: &str, title: &str, languages: &[&str]) -> Self {
+        Self {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            languages: languages.iter().map(|l| (*l).to_owned()).collect(),
+            asks: Vec::new(),
+            asked_open: false,
+        }
+    }
+
+    /// True when it's for tabs in `language`.
+    pub fn suits(&self, language: &str) -> bool {
+        self.languages
+            .iter()
+            .any(|l| l.eq_ignore_ascii_case(language))
+    }
+
+    /// The viewer's name in [`crate::settings::Settings::plugin_viewers_off`].
+    pub fn key(plugin: &str, viewer: &str) -> String {
+        format!("{plugin}/{viewer}")
+    }
+}
+
 /// A running plugin's transform, as menus and recipes show it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnownTransform {
@@ -304,6 +344,7 @@ pub struct Plugin {
     pub program: Option<String>,
     pub commands: Vec<Command>,
     pub transforms: Vec<Transform>,
+    pub viewer: Option<Viewer>,
     /// It said it has added its commands and transforms.
     pub ready: bool,
     /// Its settings: saved values with the defaults of its options.
@@ -354,6 +395,7 @@ impl Plugin {
             program: None,
             commands: Vec::new(),
             transforms: Vec::new(),
+            viewer: None,
             ready: false,
             settings: Map::new(),
             proc: None,
@@ -369,6 +411,7 @@ impl Plugin {
     fn clear(&mut self) {
         self.commands.clear();
         self.transforms.clear();
+        self.viewer = None;
         self.events.clear();
         self.ready = false;
     }
@@ -626,6 +669,7 @@ impl PluginHost {
                 p.status = Status::Running;
                 p.commands.clear();
                 p.transforms.clear();
+                p.viewer = None;
                 p.events.clear();
                 p.ready = false;
                 let msg = t!(
@@ -787,6 +831,51 @@ impl PluginHost {
             .iter()
             .find(|p| p.id == plugin && p.is_running())?;
         Some((p, p.transform(transform)?))
+    }
+
+    /// The running plugins' viewers: which start of the plugin it belongs
+    /// to, the plugin and the viewer.
+    pub fn viewers(&self) -> impl Iterator<Item = (u64, &Plugin, &Viewer)> {
+        self.plugins
+            .iter()
+            .filter(|p| p.is_running())
+            .filter_map(|p| Some((p.run, p, p.viewer.as_ref()?)))
+    }
+
+    /// Whether the viewer of the plugin started as `run` is open. While the
+    /// plugin is still opening or closing it, what it was asked for counts.
+    pub fn viewer_open(&self, run: u64) -> bool {
+        self.viewers()
+            .find(|(r, ..)| *r == run)
+            .is_some_and(|(_, p, viewer)| {
+                if viewer.asks.is_empty() {
+                    self.panels.iter().any(|panel| panel.plugin == p.id)
+                } else {
+                    viewer.asked_open
+                }
+            })
+    }
+
+    /// Asks the plugin started as `run` to open or close its viewer.
+    pub fn set_viewer(&mut self, run: u64, open: bool) {
+        let Some((id, viewer)) = self
+            .viewers()
+            .find(|(r, ..)| *r == run)
+            .map(|(_, p, v)| (p.id.clone(), v.id.clone()))
+        else {
+            return;
+        };
+        let method = if open { "viewer.open" } else { "viewer.close" };
+        if let Some(ask) = self.request(&id, method, json!({ "id": viewer }))
+            && let Some(viewer) = self
+                .plugins
+                .iter_mut()
+                .find(|p| p.run == run)
+                .and_then(|p| p.viewer.as_mut())
+        {
+            viewer.asks.push(ask);
+            viewer.asked_open = open;
+        }
     }
 
     /// Changes a plugin's settings (from Manage Plugins > Options), saves
@@ -987,6 +1076,9 @@ impl PluginHost {
                         }
                     }
                     Ok(Incoming::Reply(reply_id, result)) => {
+                        if self.viewer_answered(index, reply_id, &result) {
+                            continue;
+                        }
                         // Answers nobody takes (they came too late) don't pile up.
                         if self.replies.len() >= MAX_REPLIES {
                             self.replies.remove(0);
@@ -1003,6 +1095,29 @@ impl PluginHost {
         }
         self.report_failures(now);
         calls
+    }
+
+    /// Takes the answer to a `viewer.open` or `viewer.close` request. False
+    /// when request `id` wasn't one.
+    fn viewer_answered(
+        &mut self,
+        index: usize,
+        id: u64,
+        result: &Result<Value, ReplyError>,
+    ) -> bool {
+        let p = &mut self.plugins[index];
+        let Some(viewer) = &mut p.viewer else {
+            return false;
+        };
+        let Some(i) = viewer.asks.iter().position(|a| *a == id) else {
+            return false;
+        };
+        viewer.asks.remove(i);
+        if let Err(e) = result {
+            let (plugin, message) = (p.id.clone(), format!("Viewer: {}", e.message));
+            self.log(&plugin, message, true);
+        }
+        true
     }
 
     /// Tells the user about plugins that stopped on their own, once their
@@ -1078,6 +1193,7 @@ impl PluginHost {
         let result = match call.method.as_str() {
             "commands.register" => self.register_command(&call),
             "transforms.register" => self.register_transform(&call),
+            "viewers.register" => self.register_viewer(&call),
             "ready" => {
                 if let Some(i) = self.index_of(&call.plugin) {
                     self.plugins[i].ready = true;
@@ -1215,24 +1331,10 @@ impl PluginHost {
                 ));
             }
         };
-        let languages = match call.params.get("languages") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::String(s)) => vec![s.to_lowercase()],
-            Some(Value::Array(a)) => a
-                .iter()
-                .map(|v| v.as_str().map(str::to_lowercase))
-                .collect::<Option<Vec<_>>>()
-                .ok_or((
-                    INVALID_PARAMS,
-                    "\"languages\" must be a list of language names".to_owned(),
-                ))?,
-            Some(_) => {
-                return Err((
-                    INVALID_PARAMS,
-                    "\"languages\" must be a list of language names".to_owned(),
-                ));
-            }
-        };
+        let languages = languages_param(&call.params)?
+            .iter()
+            .map(|l| l.to_lowercase())
+            .collect();
         let index = self
             .index_of(&call.plugin)
             .ok_or((FAILED, "unknown plugin".to_owned()))?;
@@ -1253,6 +1355,50 @@ impl PluginHost {
                 ));
             }
             None => p.transforms.push(transform),
+        }
+        Ok(json!({ "id": id }))
+    }
+
+    fn register_viewer(&mut self, call: &Call) -> Result<Value, CallError> {
+        let title = str_param(&call.params, "title")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or((INVALID_PARAMS, "\"title\" is required".to_owned()))?
+            .to_owned();
+        let id = str_param(&call.params, "id")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&title)
+            .to_owned();
+        let languages: Vec<String> = languages_param(&call.params)?
+            .iter()
+            .map(|l| l.trim().to_owned())
+            .filter(|l| !l.is_empty())
+            .collect();
+        if languages.is_empty() {
+            return Err((
+                INVALID_PARAMS,
+                "\"languages\" must name at least one language".to_owned(),
+            ));
+        }
+        let index = self
+            .index_of(&call.plugin)
+            .ok_or((FAILED, "unknown plugin".to_owned()))?;
+        match &mut self.plugins[index].viewer {
+            Some(v) if v.id == id => {
+                v.title = title;
+                v.languages = languages;
+            }
+            Some(v) => {
+                return Err((
+                    FAILED,
+                    format!("A plugin can add one viewer, and this one has \"{}\"", v.id),
+                ));
+            }
+            none => {
+                let languages: Vec<&str> = languages.iter().map(String::as_str).collect();
+                *none = Some(Viewer::new(&id, &title, &languages));
+            }
         }
         Ok(json!({ "id": id }))
     }
@@ -1611,6 +1757,20 @@ pub fn str_param<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
     params.get(key).and_then(Value::as_str)
 }
 
+/// The `languages` of a transform or viewer: a list of names, or one name.
+fn languages_param(params: &Value) -> Result<Vec<String>, CallError> {
+    let names = match params.get("languages") {
+        None | Some(Value::Null) => Some(Vec::new()),
+        Some(Value::String(s)) => Some(vec![s.clone()]),
+        Some(Value::Array(a)) => a.iter().map(|v| v.as_str().map(str::to_owned)).collect(),
+        Some(_) => None,
+    };
+    names.ok_or((
+        INVALID_PARAMS,
+        "\"languages\" must be a list of language names".to_owned(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1711,6 +1871,105 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn registers_one_viewer() {
+        let mut host = host_with("p");
+        let register =
+            |host: &mut PluginHost, params| host.register_viewer(&call("viewers.register", params));
+        register(
+            &mut host,
+            json!({"id": "tree", "title": "HL7 Viewer", "languages": ["HL7"]}),
+        )
+        .unwrap();
+        let (run, p, v) = host.viewers().next().unwrap();
+        assert_eq!((run, p.id.as_str(), v.id.as_str()), (1, "p", "tree"));
+        assert!(v.suits("HL7") && v.suits("hl7") && !v.suits("JSON"));
+        // Registering again replaces it.
+        register(
+            &mut host,
+            json!({"id": "tree", "title": "HL7", "languages": ["HL7", "FHIR"]}),
+        )
+        .unwrap();
+        let v = host.plugins[0].viewer.as_ref().unwrap();
+        assert_eq!(v.title, "HL7");
+        assert_eq!(v.languages, ["HL7", "FHIR"]);
+        // A second one is refused, and the first stays.
+        let (code, message) = register(
+            &mut host,
+            json!({"id": "other", "title": "Other", "languages": ["JSON"]}),
+        )
+        .unwrap_err();
+        assert_eq!(code, FAILED);
+        assert!(message.contains("one viewer"), "{message}");
+        assert_eq!(host.plugins[0].viewer.as_ref().unwrap().id, "tree");
+        // A plugin that stops has none.
+        host.stop(0, 0.0);
+        assert_eq!(host.viewers().count(), 0);
+        assert!(!host.viewer_open(1));
+    }
+
+    #[test]
+    fn viewers_need_a_title_and_languages() {
+        let mut host = host_with("p");
+        for params in [
+            json!({"languages": ["HL7"]}),
+            json!({"title": " ", "languages": ["HL7"]}),
+            json!({"title": "x"}),
+            json!({"title": "x", "languages": []}),
+            json!({"title": "x", "languages": [" "]}),
+            json!({"title": "x", "languages": [3]}),
+            json!({"title": "x", "languages": {"a": 1}}),
+        ] {
+            let result = host.register_viewer(&call("viewers.register", params.clone()));
+            assert_eq!(result.unwrap_err().0, INVALID_PARAMS, "{params}");
+        }
+        // Without an id, the title is the id; one language can be just a name.
+        host.register_viewer(&call(
+            "viewers.register",
+            json!({"title": "x", "languages": "HL7"}),
+        ))
+        .unwrap();
+        let v = host.plugins[0].viewer.as_ref().unwrap();
+        assert_eq!(v.id, "x");
+        assert_eq!(v.languages, ["HL7"]);
+    }
+
+    /// A viewer is open while its plugin has a panel. Until the plugin has
+    /// answered, what it was asked for counts.
+    #[test]
+    fn a_viewer_is_open_while_its_plugin_has_panels() {
+        let mut host = host_with("p");
+        host.register_viewer(&call(
+            "viewers.register",
+            json!({"title": "x", "languages": ["HL7"]}),
+        ))
+        .unwrap();
+        assert!(!host.viewer_open(1));
+        let show = call("panel.show", json!({"id": "main", "items": []}));
+        host.show_panel(&show).unwrap();
+        assert!(host.viewer_open(1));
+        // Another start of the plugin has nothing to do with this one.
+        assert!(!host.viewer_open(2));
+
+        // Asked to close, then to open again: both answers must come.
+        let viewer = host.plugins[0].viewer.as_mut().unwrap();
+        viewer.asks = vec![7, 8];
+        viewer.asked_open = true;
+        host.panels.clear();
+        assert!(host.viewer_open(1));
+        assert!(!host.viewer_answered(0, 6, &Ok(Value::Null)));
+        assert!(host.viewer_answered(0, 7, &Ok(Value::Null)));
+        assert!(host.viewer_open(1));
+        let failed = Err(ReplyError {
+            message: "no panel".into(),
+            line: None,
+            column: None,
+        });
+        assert!(host.viewer_answered(0, 8, &failed));
+        assert!(!host.viewer_open(1));
+        assert!(host.log.back().unwrap().text.contains("no panel"));
     }
 
     #[test]
@@ -2203,5 +2462,106 @@ ettin.run()
 
         host.shutdown();
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A real plugin's viewer: Ettin Edit asks it to open and close, and the
+    /// SDK runs its hooks, which show and close its panel.
+    fn viewer_round_trip(folder: &str, main: &str, script: &str) {
+        let root =
+            std::env::temp_dir().join(format!("ettin-viewer-{}-{folder}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join(folder);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(main), script).unwrap();
+        fs::write(dir.join("plugin.json"), r#"{"name": "Viewer Test"}"#).unwrap();
+        let mut host = PluginHost::new(std::sync::Arc::new(|| {}));
+        host.dir = Some(root.clone());
+        let mut prefs = BTreeMap::new();
+        prefs.insert(
+            folder.to_owned(),
+            PluginPrefs {
+                approved: Some(manifest::fingerprint(&dir)),
+                ..Default::default()
+            },
+        );
+        host.reload(&prefs, "", "", 0.0);
+        let logs = |h: &PluginHost| h.log.iter().map(|l| l.text.clone()).collect::<Vec<_>>();
+        assert!(
+            pump(&mut host, |h| h.viewers().count() == 1),
+            "{:?}",
+            logs(&host)
+        );
+        let (run, viewer) = host
+            .viewers()
+            .map(|(run, _, v)| (run, (v.title.clone(), v.languages.clone())))
+            .next()
+            .unwrap();
+        assert_eq!(viewer, ("Test Viewer".to_owned(), vec!["HL7".to_owned()]));
+        assert!(!host.viewer_open(run));
+
+        let has_panel = |h: &PluginHost| h.panels.iter().any(|p| p.plugin == folder);
+        host.set_viewer(run, true);
+        assert!(
+            pump(&mut host, |h| has_panel(h)
+                && h.viewers().all(|(_, _, v)| v.asks.is_empty())),
+            "{:?}",
+            logs(&host)
+        );
+        assert!(host.viewer_open(run));
+
+        host.set_viewer(run, false);
+        assert!(
+            pump(&mut host, |h| !has_panel(h)
+                && h.viewers().all(|(_, _, v)| v.asks.is_empty())),
+            "{:?}",
+            logs(&host)
+        );
+        assert!(!host.viewer_open(run));
+        assert!(!host.log.iter().any(|l| l.error), "{:?}", logs(&host));
+        host.shutdown();
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn python_viewer_opens_and_closes() {
+        if !have("python3") {
+            eprintln!("python3 isn't installed; skipped");
+            return;
+        }
+        viewer_round_trip(
+            "viewer-py",
+            "main.py",
+            r#"
+import ettin
+
+def show():
+    ettin.show_panel("main", "Test Viewer", [ettin.ui.label("hi")])
+
+def hide():
+    ettin.close_panel("main")
+
+ettin.viewer("Test Viewer", ["HL7"], open=show, close=hide)
+ettin.run()
+"#,
+        );
+    }
+
+    #[test]
+    fn node_viewer_opens_and_closes() {
+        if !have("node") {
+            eprintln!("node isn't installed; skipped");
+            return;
+        }
+        viewer_round_trip(
+            "viewer-js",
+            "main.js",
+            r#"
+const ettin = require('ettin');
+ettin.viewer('Test Viewer', ['HL7'], {
+  open: () => ettin.showPanel('main', { title: 'Test Viewer', items: [ettin.ui.label('hi')] }),
+  close: () => ettin.closePanel('main'),
+});
+"#,
+        );
     }
 }

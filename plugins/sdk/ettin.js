@@ -38,6 +38,7 @@ let nextId = 0;
 const pending = new Map();
 const commands = new Map();
 const transforms = new Map();
+const viewers = new Map();
 const handlers = new Map();
 const panelHandlers = new Map();
 /** What Ettin Edit sent at start: plugin id, Ettin Edit version, API version. */
@@ -246,6 +247,19 @@ function transform(title, options, fn, extra = {}) {
   return call('transforms.register', { id, title, options: options || {}, languages });
 }
 
+/** Makes your panels the viewer for languages, like ['HL7'] (names from the
+ *  Language menu). Ettin Edit calls open() when the user goes to a tab in one
+ *  of them and close() when they go to another tab: show and close your
+ *  panels there, and await the calls. The viewer counts as open while your
+ *  plugin has a panel, however it was opened. A plugin can have one viewer.
+ *  Needs Ettin Edit 2.9.1. */
+function viewer(title, languages, { open, close, id = title }) {
+  viewers.set(id, { open, close });
+  return call('viewers.register', {
+    id, title, languages: typeof languages === 'string' ? [languages] : languages,
+  });
+}
+
 const EVENTS = ['opened', 'saved', 'closed', 'activated', 'changed', 'caret', 'shutdown',
   'settings.changed'];
 
@@ -347,10 +361,29 @@ async function runTransform(msg) {
   }
 }
 
+// Opening and closing the viewer happens one after the other: an open() that
+// is still waiting for an answer mustn't show a panel after close() ran.
+let viewerQueue = Promise.resolve();
+
+/** Answers a viewer.open or viewer.close request, once the panels have
+ *  opened or closed. */
+function runViewer(msg) {
+  const hooks = viewers.get((msg.params || {}).id);
+  const fn = hooks && (msg.method === 'viewer.open' ? hooks.open : hooks.close);
+  viewerQueue = viewerQueue.then(async () => {
+    if (fn) await runHandler(fn);
+    send({ id: msg.id, result: null });
+  });
+}
+
 function dispatch(msg) {
   const params = msg.params || {};
   if (msg.method === 'transform.run' && msg.id !== undefined) {
     runTransform(msg);
+    return;
+  }
+  if ((msg.method === 'viewer.open' || msg.method === 'viewer.close') && msg.id !== undefined) {
+    runViewer(msg);
     return;
   }
   switch (msg.method) {
@@ -420,7 +453,7 @@ function run() {}
 
 module.exports = {
   EttinError, TransformError, Document, ui, info, settings,
-  command, transform, on, onPanel, run,
+  command, transform, viewer, on, onPanel, run,
   activeDocument, documents, openFile, newDocument,
   message, prompt, choose, status, setClipboard, runAction, uiLanguage, log,
   showPanel, closePanel, call, notify, setSettings, dataDir,

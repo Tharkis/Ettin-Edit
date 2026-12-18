@@ -77,6 +77,8 @@ export function command(title: string, fn: () => unknown,
 export function transform(title: string, options: Options,
   fn: (text: string, options: Options) => string | Promise<string>,
   extra?: { id?: string; languages?: string | string[] }): Promise<unknown>;
+export function viewer(title: string, languages: string | string[],
+  options: { open: () => unknown; close: () => unknown; id?: string }): Promise<unknown>;
 export function on(event: EventName, fn: (arg: any) => unknown): Promise<unknown>;
 export function onPanel(panelId: string, fn: (event: {
   item: string; event: string; value: unknown; values: Record<string, unknown>;

@@ -121,6 +121,9 @@ pub struct Settings {
     pub auto_markdown_preview: bool,
     pub auto_json_tree: bool,
     pub auto_table_view: bool,
+    /// Plugins' viewers that don't open by themselves (Ettin Edit 2.9.1), by
+    /// [`crate::plugins::Viewer::key`]. Kept while the plugin isn't running.
+    pub plugin_viewers_off: Vec<String>,
     /// Languages at the top of the language lists, in the order pinned. May
     /// name languages that aren't there now.
     pub pinned_languages: Vec<String>,
@@ -347,6 +350,7 @@ impl Default for Settings {
             auto_markdown_preview: true,
             auto_json_tree: true,
             auto_table_view: true,
+            plugin_viewers_off: Vec::new(),
             pinned_languages: Vec::new(),
             recent_languages: Vec::new(),
             detect_pasted_language: true,
@@ -488,6 +492,21 @@ impl Settings {
         }
     }
 
+    /// Whether a plugin's viewer may open by itself.
+    pub fn plugin_viewer_on(&self, plugin: &str, viewer: &str) -> bool {
+        let key = crate::plugins::Viewer::key(plugin, viewer);
+        !self.plugin_viewers_off.contains(&key)
+    }
+
+    pub fn set_plugin_viewer(&mut self, plugin: &str, viewer: &str, on: bool) {
+        let key = crate::plugins::Viewer::key(plugin, viewer);
+        self.plugin_viewers_off.retain(|k| *k != key);
+        if !on {
+            self.plugin_viewers_off.push(key);
+            self.plugin_viewers_off.sort();
+        }
+    }
+
     /// The language new tabs start in: the saved one, or Plain Text when it
     /// isn't there now.
     pub fn new_tab_language(&self, languages: &[String]) -> &str {
@@ -523,6 +542,20 @@ mod tests {
         let back = Settings::from_json(&s.to_json()).unwrap();
         assert!(back.auto_markdown_preview && !back.auto_json_tree);
         assert_eq!(back.pinned_languages, ["JSON"]);
+    }
+
+    #[test]
+    fn plugin_viewers_are_on_until_switched_off() {
+        let mut s = Settings::from_json("{}").unwrap();
+        assert!(s.plugin_viewer_on("hl7-viewer", "hl7"));
+        s.set_plugin_viewer("hl7-viewer", "hl7", false);
+        s.set_plugin_viewer("hl7-viewer", "hl7", false);
+        assert_eq!(s.plugin_viewers_off.len(), 1);
+        let mut back = Settings::from_json(&s.to_json()).unwrap();
+        assert!(!back.plugin_viewer_on("hl7-viewer", "hl7"));
+        assert!(back.plugin_viewer_on("other", "hl7"));
+        back.set_plugin_viewer("hl7-viewer", "hl7", true);
+        assert!(back.plugin_viewers_off.is_empty());
     }
 
     #[test]

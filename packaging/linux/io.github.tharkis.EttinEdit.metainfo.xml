@@ -68,6 +68,17 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="2.9.1" date="2026-12-18">
+      <description>
+        <p>Plugin viewers open by themselves, like the built-in ones.</p>
+        <ul>
+          <li>Plugins can be the viewer for a language; Ettin Edit opens them on tabs in that language and closes them on others, with a switch for each in Preferences</li>
+          <li>The HL7 Viewer sample (1.2.0) opens by itself for HL7 files; update it from Manage Plugins</li>
+          <li>HL7 pasted into an empty tab gets the HL7 language</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/Tharkis/Ettin-Edit/releases/tag/v2.9.1</url>
+    </release>
     <release version="2.9.0" date="2026-12-17">
       <description>
         <p>Viewers that open by themselves, and languages within reach.</p>

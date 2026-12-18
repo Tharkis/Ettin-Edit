@@ -177,8 +177,10 @@ impl Session {
                 Ok(Value::Object(self.settings.clone()))
             }
             "commands.register" => Ok(json!({ "shortcut": false })),
-            "events.subscribe" | "panel.show" | "panel.close" | "status.set" | "marks.set"
-            | "marks.clear" | "ui.message" | "clipboard.set" => Ok(Value::Null),
+            "viewers.register" | "events.subscribe" | "panel.show" | "panel.close"
+            | "status.set" | "marks.set" | "marks.clear" | "ui.message" | "clipboard.set" => {
+                Ok(Value::Null)
+            }
             "ui.prompt" | "ui.choose" => Ok(Value::Null),
             "app.language" => Ok(json!(crate::i18n::current())),
             m if m.starts_with("documents.")
